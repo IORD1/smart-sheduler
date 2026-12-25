@@ -1,6 +1,13 @@
 import Script from 'next/script';
+import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import 'react-loading-skeleton/dist/skeleton.css';
+
+// Self-hosted by Next at build time. (The stylesheet used to pull these in
+// with an @import placed after other rules, which browsers ignore — the fonts
+// never loaded and the app fell back to the system font.)
+const geistSans = Geist({ subsets: ['latin'], variable: '--font-geist-sans', display: 'swap' });
+const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap' });
 
 export const metadata = {
   title: 'Smart Scheduler',
@@ -21,6 +28,8 @@ export const metadata = {
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
+  // Lets the page use the safe-area insets (see .ss-phone in tokens.css).
+  viewportFit: 'cover',
   themeColor: '#09090C',
 };
 
@@ -28,20 +37,23 @@ export const viewport = {
 const swBootstrap = `if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}`;
 
 // Runs before first paint — applies theme + accent from localStorage so there's no flash.
+// Only the two data attributes are set; the colours themselves live in styles/tokens.css.
 const themeBootstrap = `(function(){try{
-var p={lime:['#C5FF4A','rgba(197,255,74,0.18)','#0A0F00'],sky:['#5DC7F5','rgba(93,199,245,0.22)','#001624'],rose:['#FF7AB6','rgba(255,122,182,0.22)','#220018'],amber:['#FFB347','rgba(255,179,71,0.22)','#221400']};
-var t=localStorage.getItem('smart_sheduler_theme')||'dark';
-var a=localStorage.getItem('smart_sheduler_accent')||'lime';
-var pr=p[a]||p.lime;
-document.documentElement.dataset.theme=t;
-document.documentElement.style.setProperty('--go',pr[0]);
-document.documentElement.style.setProperty('--go-glow',pr[1]);
-document.documentElement.style.setProperty('--go-fg',pr[2]);
+var t=localStorage.getItem('smart_sheduler_theme');
+var a=localStorage.getItem('smart_sheduler_accent');
+document.documentElement.dataset.theme=t==='light'?'light':'dark';
+document.documentElement.dataset.accent=['lime','sky','rose','amber'].indexOf(a)>-1?a:'lime';
 }catch(e){}})();`;
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-theme="dark"
+      data-accent="lime"
+      className={`${geistSans.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
       </head>

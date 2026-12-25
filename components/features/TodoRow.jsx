@@ -4,7 +4,7 @@ import { CATEGORIES } from '../../lib/categories';
 import { formatDuration } from '../../lib/time';
 import Icon from '../ui/Icon';
 
-export default function TodoRow({ todo, idx, onRemove, onRequestDelete, dragHandleProps }) {
+export default function TodoRow({ todo, onRemove, onRequestDelete, dragHandleProps }) {
   const cat = CATEGORIES[todo.category];
   return (
     <div className="ss-row" style={{ padding: '10px 12px' }}>
@@ -42,7 +42,12 @@ export default function TodoRow({ todo, idx, onRemove, onRequestDelete, dragHand
           {cat ? (
             <span style={{ color: cat.color }}>#{todo.category}</span>
           ) : null}
-          {todo.duration ? <span>· {formatDuration(todo.duration)}</span> : null}
+          {todo.duration ? (
+            <span>
+              {cat ? '· ' : ''}
+              {formatDuration(todo.duration)}
+            </span>
+          ) : null}
         </div>
       </div>
       <button

@@ -20,7 +20,7 @@ const DEFAULT_WINDOWS = [
 ];
 
 export default function EnergyPage() {
-  const { windows, hasInitialized, isLoading, save } = useEnergy();
+  const { windows, hasInitialized, isLoading, loadError, reload, save } = useEnergy();
   const [draft, setDraft] = useState([]);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null); // { kind: 'ok'|'err', message }
@@ -30,7 +30,9 @@ export default function EnergyPage() {
   // Seed from server response. If user has never initialized AND no windows exist,
   // silently persist defaults.
   useEffect(() => {
-    if (isLoading) return;
+    // Wait for a real answer: after a failed load we don't know whether this
+    // user has a map, so we must not seed (and save!) the defaults over it.
+    if (isLoading || loadError) return;
     if (seededRef.current) return;
 
     if (windows && windows.length > 0) {
@@ -50,7 +52,7 @@ export default function EnergyPage() {
       seededRef.current = true;
       setDraft([]);
     }
-  }, [isLoading, windows, hasInitialized, save]);
+  }, [isLoading, loadError, windows, hasInitialized, save]);
 
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -67,6 +69,11 @@ export default function EnergyPage() {
   };
 
   const handleSave = async () => {
+    const backwards = draft.find((w) => !(w.endMin > w.startMin));
+    if (backwards) {
+      showToast('err', `“${backwards.label || 'Window'}” has to end after it starts`, 4000);
+      return;
+    }
     setSaving(true);
     try {
       await save(draft, { hasInitialized: true });
@@ -88,11 +95,6 @@ export default function EnergyPage() {
           </Link>
         }
         center={<Greeting day="ENERGY MAP" date="When you do your best work" />}
-        right={
-          <Link href="/settings" className="ss-iconbtn" aria-label="Settings">
-            <Icon name="settings" size={16} />
-          </Link>
-        }
       />
 
       <div style={{ padding: '0 16px 12px' }}>
@@ -119,6 +121,25 @@ export default function EnergyPage() {
       >
         {isLoading && draft.length === 0 ? (
           <SkelStack component={EnergyWindowSkel} count={5} />
+        ) : loadError ? (
+          <div
+            className="ss-card"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 10,
+              textAlign: 'center',
+              fontSize: 12,
+              lineHeight: 1.5,
+              color: 'var(--prio)',
+            }}
+          >
+            Couldn’t load your energy map.
+            <Button variant="ghost" onClick={reload}>
+              <Icon name="repeat" size={13} /> Try again
+            </Button>
+          </div>
         ) : (
           <div className="ss-stack ss-stack-tight">
             {draft.map((w, i) => (
@@ -160,7 +181,7 @@ export default function EnergyPage() {
           variant="go"
           style={{ width: '100%' }}
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || isLoading || !!loadError}
         >
           <Icon name="check" size={14} stroke={2.4} />{' '}
           {saving ? 'Saving…' : 'Save energy map'}

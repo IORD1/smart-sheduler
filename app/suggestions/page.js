@@ -10,6 +10,9 @@ import Icon from '../../components/ui/Icon';
 import SuggestionCard from '../../components/features/SuggestionCard';
 import { SuggestionCardSkel, SkelStack } from '../../components/ui/Skeletons';
 import { apiFetch } from '../../lib/userId';
+import { splitCalendarEvents } from '../../lib/calendarEvents';
+import { useGoogleAuth } from '../../hooks/useGoogleAuth';
+import { listEventsTodayFromCalendars } from '../../services/googleCalendar';
 
 // Map a suggestion id to a dispatch kind. Suggestions emitted by lib/suggestions.js
 // use prefixes `gap-`, `recur-`, `dur-`. We also accept the spec-named prefixes
@@ -24,6 +27,7 @@ function dispatchKind(id) {
 
 export default function SuggestionsPage() {
   const router = useRouter();
+  const { ready, token } = useGoogleAuth();
   const [suggestions, setSuggestions] = useState(null);
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
@@ -32,43 +36,77 @@ export default function SuggestionsPage() {
   // Local mirror of the user's persisted dismissed list, so we never re-add an id.
   const dismissedRef = useRef([]);
 
+  // Fetches the suggestions. When the calendar is readable, today's events go
+  // along so the gap card describes a real gap that is still ahead.
+  const fetchSuggestions = async (canReadCalendar) => {
+    const prefs = await apiFetch('/api/preferences').catch(() => ({}));
+    dismissedRef.current = Array.isArray(prefs?.dismissedSuggestions)
+      ? prefs.dismissedSuggestions
+      : [];
+
+    let context = {};
+    if (canReadCalendar) {
+      try {
+        const raw = await listEventsTodayFromCalendars([
+          'primary',
+          ...(Array.isArray(prefs?.selectedCalendarIds) ? prefs.selectedCalendarIds : []),
+        ]);
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        context = {
+          events: splitCalendarEvents(raw, now).timed.map(({ start, end }) => ({ start, end })),
+          nowMin: now.getHours() * 60 + now.getMinutes(),
+          day: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+        };
+      } catch {
+        // Calendar unavailable — the cards that don't need it still work.
+      }
+    }
+
+    const data = await apiFetch('/api/suggestions', {
+      method: 'POST',
+      body: JSON.stringify(context),
+    });
+    return Array.isArray(data) ? data : data?.suggestions || [];
+  };
+
+  // Initial load. Wait briefly for Google sign-in to settle so the first paint
+  // can include the calendar; if it never does, load without it.
   useEffect(() => {
     let cancelled = false;
-    let fetchError = null;
-    Promise.all([
-      apiFetch('/api/suggestions').catch((err) => {
-        fetchError = err?.message || 'Failed to load';
-        if (!cancelled) setError(fetchError);
-        return { suggestions: [] };
-      }),
-      apiFetch('/api/preferences').catch(() => ({})),
-    ]).then(([sugData, prefs]) => {
-      if (cancelled) return;
-      const list = Array.isArray(sugData) ? sugData : sugData?.suggestions || [];
-      setSuggestions(list);
-      const dismissed = Array.isArray(prefs?.dismissedSuggestions)
-        ? prefs.dismissedSuggestions
-        : [];
-      dismissedRef.current = dismissed;
-      // Surface the fetch error inline regardless of whether we have stale
-      // results to show — silent failures here lead to confusing empty states.
-      if (fetchError) {
-        showToast(`Couldn't refresh suggestions — ${fetchError}`, 5000);
+    const load = async () => {
+      try {
+        const list = await fetchSuggestions(ready && !!token);
+        if (cancelled) return;
+        setSuggestions(list);
+        setError(null);
+      } catch (err) {
+        if (cancelled) return;
+        const msg = err?.message || 'Failed to load';
+        setSuggestions((prev) => prev ?? []);
+        setError(msg);
+        showToast(`Couldn't load suggestions — ${msg}`, 5000);
       }
-    });
+    };
+    if (ready) {
+      load();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(load, 2500);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ready, token]);
 
   const handleRefresh = async () => {
     if (isRefreshing) return;
     setIsRefreshing(true);
     try {
-      const sugData = await apiFetch('/api/suggestions');
-      const list = Array.isArray(sugData) ? sugData : sugData?.suggestions || [];
-      setSuggestions(list);
+      setSuggestions(await fetchSuggestions(ready && !!token));
       setError(null);
     } catch (err) {
       const msg = err?.message || 'Failed to load';
@@ -142,7 +180,12 @@ export default function SuggestionsPage() {
   };
 
   const count = suggestions?.length ?? 0;
-  const dateLabel = suggestions === null ? 'Loading…' : `${count} ideas for today`;
+  const dateLabel =
+    suggestions === null
+      ? 'Loading…'
+      : count === 0
+        ? 'No ideas right now'
+        : `${count} ${count === 1 ? 'idea' : 'ideas'} for today`;
 
   return (
     <PhoneFrame>

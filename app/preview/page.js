@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PhoneFrame from '../../components/ui/PhoneFrame';
 import AppHeader from '../../components/ui/AppHeader';
@@ -10,55 +10,62 @@ import AISummaryCard from '../../components/features/AISummaryCard';
 import ProposalRow from '../../components/features/ProposalRow';
 import DraggableList from '../../components/features/DraggableList';
 import { AISummarySkel, ProposalRowSkel, SkelStack } from '../../components/ui/Skeletons';
-import { dateToHHMM, tToMin, parseAmPmToISO, minToT, ampmToHHMM } from '../../lib/time';
+import { tToMin, minToISO, ampmToHHMM } from '../../lib/time';
 import { classify } from '../../lib/categories';
+import { splitCalendarEvents } from '../../lib/calendarEvents';
 import { apiFetch } from '../../lib/userId';
 import { useGoogleAuth } from '../../hooks/useGoogleAuth';
 import { listEventsTodayFromCalendars, insertEvent } from '../../services/googleCalendar';
 import { useTodos } from '../../hooks/useTodos';
 
-function eventStartHHMM(ev) {
-  if (ev.start?.dateTime) return dateToHHMM(ev.start.dateTime);
-  if (ev.start?.date) return '00:00';
-  return '00:00';
+const DEFAULT_SUMMARY = 'Slotted your tasks into the gaps between today’s events.';
+
+function userTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
 }
 
-function eventEndHHMM(ev) {
-  if (ev.end?.dateTime) return dateToHHMM(ev.end.dateTime);
-  if (ev.end?.date) return '23:59';
-  return '00:00';
-}
-
-function simplifyEvent(ev) {
-  const fallback = ev.sourceIsPrimary === false ? 'Work Busy' : '(untitled)';
-  const title = ev.summary || fallback;
-  return {
-    id: ev.id,
-    title,
-    start: eventStartHHMM(ev),
-    end: eventEndHHMM(ev),
-    category: classify(title),
-  };
-}
+const centered = {
+  flex: 1,
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '0 24px',
+  textAlign: 'center',
+};
 
 export default function PreviewPage() {
   const router = useRouter();
   const { ready, token } = useGoogleAuth();
-  const { todos = [], isLoading: todosLoading, clearAll, removeTodo } = useTodos();
-  const [events, setEvents] = useState([]);
-  const [proposal, setProposal] = useState(null); // {items, summary}
+  const { todos = [], isLoading: todosLoading, removeTodo } = useTodos();
+  const [events, setEvents] = useState([]); // today's timed calendar events
+  const [proposal, setProposal] = useState(null); // {items, summary, leftOut}
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [regenSeed, setRegenSeed] = useState(0);
-  // partial-failure state: { added: number, total: number, failed: [{row, error}] }
-  const [partialResult, setPartialResult] = useState(null);
+  const [orderedIds, setOrderedIds] = useState(null);
+  // Ids of proposal rows that are already in the calendar.
+  const [addedIds, setAddedIds] = useState(() => new Set());
+  // Rows whose insert failed on the last attempt: [{ row, error }]
+  const [failed, setFailed] = useState([]);
+  // True once any row of this proposal has been written to the calendar. From
+  // then on its drafts are being removed one by one, and that must not be
+  // mistaken for "the drafts changed, plan again".
+  const committedRef = useRef(false);
 
-  // Stable signature so the effect doesn't refire on every todos array reference.
+  // Signature of the drafts' content, so the effect doesn't refire on every
+  // todos array reference. Ids are left out on purpose: a draft that was just
+  // added swaps its temporary id for the server's a moment later, and that
+  // alone shouldn't cost a second AI call.
   const todoSignature = useMemo(
     () =>
       todos
-        .map((t) => `${t._id}:${t.task}:${t.duration}:${t.category}:${t.priority}`)
+        .map((t) => `${t.task}:${t.duration}:${t.category}:${t.priority}`)
         .join('|'),
     [todos]
   );
@@ -70,37 +77,40 @@ export default function PreviewPage() {
       return;
     }
     if (todosLoading) return;
+    if (committedRef.current) return;
+
+    // Nothing to plan: say so instead of asking the AI to schedule nothing
+    // (which comes back as "couldn't fit any of your tasks").
+    if (todos.length === 0) {
+      setProposal(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
 
     let cancelled = false;
     const run = async () => {
       setLoading(true);
       setError(null);
       try {
-        let calendarIds = ['primary'];
-        try {
-          const prefs = await apiFetch('/api/preferences');
-          if (Array.isArray(prefs?.selectedCalendarIds)) {
-            calendarIds = ['primary', ...prefs.selectedCalendarIds];
-          }
-        } catch (_e) {
-          // fall back to primary
-        }
+        const [prefs, energyRes] = await Promise.all([
+          apiFetch('/api/preferences').catch(() => null),
+          apiFetch('/api/energy').catch(() => null),
+        ]);
+        const calendarIds = [
+          'primary',
+          ...(Array.isArray(prefs?.selectedCalendarIds) ? prefs.selectedCalendarIds : []),
+        ];
 
         const rawEvents = await listEventsTodayFromCalendars(calendarIds);
         if (cancelled) return;
-        setEvents(rawEvents);
-        const simplified = rawEvents.map(simplifyEvent);
-
-        let energy = [];
-        try {
-          const res = await apiFetch('/api/energy');
-          energy = Array.isArray(res?.windows) ? res.windows : [];
-        } catch (_e) {
-          energy = [];
-        }
+        // All-day events are left out: a holiday or birthday is not a block of
+        // time, and sent as 00:00–23:59 it tells the AI the whole day is taken.
+        const { timed } = splitCalendarEvents(rawEvents);
 
         const body = JSON.stringify({
-          events: simplified,
+          timeZone: userTimeZone(),
+          events: timed.map(({ title, start, end, category }) => ({ title, start, end, category })),
           todos: todos.map((t) => ({
             id: t._id,
             task: t.task,
@@ -108,19 +118,25 @@ export default function PreviewPage() {
             category: t.category,
             priority: t.priority,
           })),
-          energy,
+          energy: Array.isArray(energyRes?.windows) ? energyRes.windows : [],
         });
 
         const data = await apiFetch('/api/schedule', { method: 'POST', body });
         if (cancelled) return;
 
         const items = Array.isArray(data?.todos) ? data.todos : [];
-        const summary =
-          data?.summary ||
-          data?.rationale ||
-          'Slotted your tasks into the gaps between today’s events.';
-
-        setProposal({ items, summary });
+        setEvents(timed);
+        setProposal({
+          items,
+          summary: data?.summary || data?.rationale || DEFAULT_SUMMARY,
+          // Drafts the AI had no room for. They are not part of this plan and
+          // stay in the drafts list.
+          leftOut: Math.max(0, todos.length - items.length),
+        });
+        // A new plan starts from a clean slate.
+        setOrderedIds(null);
+        setAddedIds(new Set());
+        setFailed([]);
       } catch (err) {
         if (!cancelled) setError(err?.message || 'Could not generate schedule.');
       } finally {
@@ -137,57 +153,50 @@ export default function PreviewPage() {
 
   const combined = useMemo(() => {
     if (!proposal) return [];
-    const existing = events.map((ev) => {
-      const fallback = ev.sourceIsPrimary === false ? 'Work Busy' : '(untitled)';
-      const title = ev.summary || fallback;
-      return {
-        id: ev.id,
-        title,
-        start: eventStartHHMM(ev),
-        end: eventEndHHMM(ev),
-        category: classify(title),
-        locked: true,
-        new: false,
-      };
-    });
-    const newOnes = proposal.items.map((p, idx) => {
-      const rawStart = p.start_time || p.start;
-      const rawEnd = p.end_time || p.end;
-      const start = ampmToHHMM(rawStart) || rawStart;
-      const end = ampmToHHMM(rawEnd) || rawEnd;
-      return {
-        id: p.id || `n-${idx}-${p.task || p.title}`,
-        title: p.title || p.task,
-        start,
-        end,
-        category: p.category || classify(p.title || p.task || ''),
-        priority: !!p.priority,
-        locked: false,
-        new: true,
-      };
-    });
-    const all = [...existing, ...newOnes];
+    const existing = events.map((ev) => ({ ...ev, new: false }));
+    const planned = proposal.items
+      .map((p, idx) => {
+        const title = p.task || p.title || '';
+        const id = p.id || `n-${idx}-${title}`;
+        const done = addedIds.has(id);
+        return {
+          id,
+          title,
+          start: ampmToHHMM(p.start_time || p.start),
+          end: ampmToHHMM(p.end_time || p.end),
+          category: p.category || classify(title),
+          priority: !!p.priority,
+          // Once a row is in the calendar it behaves like any other event.
+          locked: done,
+          new: !done,
+        };
+      })
+      .filter((row) => row.start && row.end);
+    const all = [...existing, ...planned];
     all.sort((a, b) => tToMin(a.start) - tToMin(b.start));
     return all;
-  }, [events, proposal]);
+  }, [events, proposal, addedIds]);
 
   const newCount = combined.filter((i) => i.new).length;
   const eventCount = combined.filter((i) => !i.new).length;
 
-  const [orderedIds, setOrderedIds] = useState(null);
   const displayItems = useMemo(() => {
     if (!orderedIds) return combined;
-    const map = new Map(combined.map((i) => [i.id, i]));
-    return orderedIds.map((id) => map.get(id)).filter(Boolean);
+    const byId = new Map(combined.map((i) => [i.id, i]));
+    const known = new Set(orderedIds);
+    // Rows the saved order doesn't know about must still be shown (and added).
+    return [
+      ...orderedIds.map((id) => byId.get(id)).filter(Boolean),
+      ...combined.filter((i) => !known.has(i.id)),
+    ];
   }, [combined, orderedIds]);
 
   const handleReorder = (ids) => setOrderedIds(ids);
 
   const handleDiscard = () => router.push('/tasks');
 
-  // Match a proposal row back to a draft todo so we can remove just the
-  // successfully-added drafts on partial failure. The Gemini response strips
-  // ids, so we fall back to title matching.
+  // Match a proposal row back to its draft. The server sends the draft's id
+  // with each row; the title match is a fallback for rows it couldn't tie back.
   const findDraftIdForRow = (row) => {
     if (!row) return null;
     const direct = todos.find((t) => t._id === row.id);
@@ -200,68 +209,46 @@ export default function PreviewPage() {
     return byTitle?._id || null;
   };
 
-  // Insert a list of rows; return per-row result.
-  const runInsertBatch = async (rows) => {
-    const results = [];
-    for (const row of rows) {
-      try {
-        const startISO = parseAmPmToISO(minToT(tToMin(row.start)));
-        const endISO = parseAmPmToISO(minToT(tToMin(row.end)));
-        await insertEvent({
-          summary: row.title,
-          startISO,
-          endISO,
-        });
-        results.push({ row, status: 'ok' });
-      } catch (err) {
-        results.push({
-          row,
-          status: 'failed',
-          error: err?.message || 'Insert failed',
-        });
-      }
-    }
-    return results;
-  };
-
-  const finalizeBatch = async (results, totalCount) => {
-    const succeeded = results.filter((r) => r.status === 'ok');
-    const failed = results.filter((r) => r.status === 'failed');
-
-    if (failed.length === 0) {
-      await clearAll?.();
-      router.push('/schedule');
-      return;
-    }
-
-    // Partial failure: remove only the successfully-added drafts where we can
-    // resolve them, leave the rest for the user.
-    const idsToRemove = succeeded
-      .map((r) => findDraftIdForRow(r.row))
-      .filter(Boolean);
-    for (const id of idsToRemove) {
-      try {
-        await removeTodo?.(id);
-      } catch (_e) {
-        // best-effort — drafts can be cleaned up manually
-      }
-    }
-    setPartialResult({
-      added: succeeded.length,
-      total: totalCount,
-      failed: failed.map((r) => ({ row: r.row, error: r.error })),
-    });
-  };
-
+  // Adds every row that isn't in the calendar yet — so after a partial failure
+  // the same button retries just the rows that failed, never the ones that
+  // already went through.
   const handleConfirm = async () => {
     if (submitting) return;
+    const rows = displayItems.filter((i) => i.new);
+    if (rows.length === 0) return;
     setSubmitting(true);
     setError(null);
-    setPartialResult(null);
     try {
-      const newRows = displayItems.filter((i) => i.new);
-      const results = await runInsertBatch(newRows);
-      await finalizeBatch(results, newRows.length);
+      const nowAdded = [];
+      const nowFailed = [];
+      for (const row of rows) {
+        try {
+          await insertEvent({
+            summary: row.title,
+            startISO: minToISO(tToMin(row.start)),
+            endISO: minToISO(tToMin(row.end)),
+          });
+          nowAdded.push(row);
+        } catch (err) {
+          nowFailed.push({
+            row,
+            error: err?.result?.error?.message || err?.message || 'Insert failed',
+          });
+        }
+      }
+
+      if (nowAdded.length > 0) {
+        committedRef.current = true;
+        setAddedIds((prev) => new Set([...prev, ...nowAdded.map((r) => r.id)]));
+        // Remove only the drafts that made it into the calendar. Drafts the AI
+        // couldn't place, and rows that failed, stay in the list.
+        for (const row of nowAdded) {
+          const draftId = findDraftIdForRow(row);
+          if (draftId) await removeTodo(draftId);
+        }
+      }
+      setFailed(nowFailed);
+      if (nowFailed.length === 0) router.push('/schedule');
     } catch (err) {
       setError(err?.message || 'Failed to add events to calendar.');
     } finally {
@@ -269,60 +256,18 @@ export default function PreviewPage() {
     }
   };
 
-  const handleRetryFailed = async () => {
-    if (submitting || !partialResult) return;
-    const failedRows = partialResult.failed.map((f) => f.row);
-    if (failedRows.length === 0) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const results = await runInsertBatch(failedRows);
-      // total now is failedRows.length plus the previously-added count.
-      const newSucceeded = results.filter((r) => r.status === 'ok');
-      const stillFailed = results.filter((r) => r.status === 'failed');
-
-      if (stillFailed.length === 0) {
-        // All retried succeeded. Remove their drafts too, then clear remaining.
-        const idsToRemove = newSucceeded
-          .map((r) => findDraftIdForRow(r.row))
-          .filter(Boolean);
-        for (const id of idsToRemove) {
-          try {
-            await removeTodo?.(id);
-          } catch (_e) {
-            // ignore
-          }
-        }
-        setPartialResult(null);
-        await clearAll?.();
-        router.push('/schedule');
-        return;
-      }
-
-      // Still some failed — also remove drafts for rows that succeeded this round.
-      const idsToRemove = newSucceeded
-        .map((r) => findDraftIdForRow(r.row))
-        .filter(Boolean);
-      for (const id of idsToRemove) {
-        try {
-          await removeTodo?.(id);
-        } catch (_e) {
-          // ignore
-        }
-      }
-      setPartialResult((prev) => ({
-        added: (prev?.added || 0) + newSucceeded.length,
-        total: prev?.total || failedRows.length,
-        failed: stillFailed.map((r) => ({ row: r.row, error: r.error })),
-      }));
-    } catch (err) {
-      setError(err?.message || 'Failed to retry events.');
-    } finally {
-      setSubmitting(false);
-    }
+  const handleRegenerate = () => {
+    committedRef.current = false;
+    setRegenSeed((s) => s + 1);
   };
 
-  const handleRegenerate = () => setRegenSeed((s) => s + 1);
+  const summary = proposal
+    ? proposal.leftOut > 0
+      ? `${proposal.summary} ${proposal.leftOut} ${
+          proposal.leftOut === 1 ? 'task' : 'tasks'
+        } didn’t fit today and will stay in your drafts.`
+      : proposal.summary
+    : '';
 
   return (
     <PhoneFrame>
@@ -351,7 +296,7 @@ export default function PreviewPage() {
             className="ss-iconbtn"
             aria-label="Regenerate"
             onClick={handleRegenerate}
-            disabled={loading || submitting}
+            disabled={loading || submitting || (!proposal && !error)}
           >
             <Icon name="sparkles" size={16} color="var(--go)" />
           </button>
@@ -359,18 +304,7 @@ export default function PreviewPage() {
       />
 
       {ready && !token ? (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: 12,
-            padding: '0 24px',
-            textAlign: 'center',
-          }}
-        >
+        <div style={{ ...centered, gap: 12 }}>
           <div style={{ color: 'var(--fg-1)', fontSize: 14, fontWeight: 600 }}>
             Sign in to preview your day
           </div>
@@ -392,17 +326,7 @@ export default function PreviewPage() {
           </div>
         </>
       ) : error ? (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 12,
-            padding: '0 16px',
-          }}
-        >
+        <div style={{ ...centered, gap: 12, padding: '0 16px' }}>
           <div
             className="ss-card"
             style={{
@@ -419,31 +343,24 @@ export default function PreviewPage() {
             <Icon name="sparkles" size={13} /> Try again
           </Button>
         </div>
-      ) : proposal && proposal.items.length === 0 ? (
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 14,
-            padding: '0 24px',
-            textAlign: 'center',
-          }}
-        >
-          <div
-            style={{
-              fontSize: 14,
-              fontWeight: 600,
-              color: 'var(--fg-1)',
-            }}
-          >
+      ) : !proposal ? (
+        <div style={{ ...centered, gap: 14 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--fg-1)' }}>
+            No drafts to schedule yet
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}>
+            Add a few tasks first — the AI fits them around today’s calendar.
+          </div>
+          <Button variant="go" onClick={() => router.push('/tasks')}>
+            <Icon name="plus" size={14} stroke={2.2} /> Add tasks
+          </Button>
+        </div>
+      ) : proposal.items.length === 0 ? (
+        <div style={{ ...centered, gap: 14 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--fg-1)' }}>
             AI couldn’t fit any of your tasks today
           </div>
-          <div
-            style={{ fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}
-          >
+          <div style={{ fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}>
             Try shorter durations, fewer events, or come back when your
             calendar opens up.
           </div>
@@ -472,10 +389,10 @@ export default function PreviewPage() {
           <AISummaryCard
             newCount={newCount}
             eventCount={eventCount}
-            summary={proposal?.summary}
+            summary={summary}
           />
 
-          {partialResult ? (
+          {failed.length > 0 ? (
             <div style={{ padding: '0 16px 12px' }}>
               <div
                 className="ss-card"
@@ -489,12 +406,12 @@ export default function PreviewPage() {
                 }}
               >
                 <div style={{ color: 'var(--fg)', fontWeight: 600 }}>
-                  Added {partialResult.added} of {partialResult.total} events
+                  Added {addedIds.size} of {addedIds.size + failed.length} events
                 </div>
                 <div style={{ color: 'var(--fg-2)' }}>
                   Failed:{' '}
-                  {partialResult.failed.map((f, i) => (
-                    <span key={i} style={{ color: 'var(--prio)' }}>
+                  {failed.map((f, i) => (
+                    <span key={f.row.id} style={{ color: 'var(--prio)' }}>
                       {i > 0 ? ', ' : ''}
                       {f.row.title}
                     </span>
@@ -503,10 +420,10 @@ export default function PreviewPage() {
                 <div>
                   <Button
                     variant="ghost"
-                    onClick={handleRetryFailed}
+                    onClick={handleConfirm}
                     disabled={submitting}
                   >
-                    <Icon name="sparkles" size={13} />{' '}
+                    <Icon name="repeat" size={13} />{' '}
                     {submitting ? 'Retrying…' : 'Retry failed'}
                   </Button>
                 </div>
@@ -549,7 +466,7 @@ export default function PreviewPage() {
           style={{ flex: 1 }}
           disabled={submitting}
         >
-          <Icon name="x" size={14} /> Discard
+          <Icon name="x" size={14} /> {addedIds.size > 0 ? 'Done' : 'Discard'}
         </Button>
         <Button
           variant="go"

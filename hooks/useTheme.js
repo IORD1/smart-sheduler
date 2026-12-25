@@ -1,22 +1,24 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiFetch } from '../lib/userId';
 
-const ACCENT_PRESETS = {
-  lime:  { go: '#C5FF4A', glow: 'rgba(197,255,74,0.18)', fg: '#0A0F00' },
-  sky:   { go: '#5DC7F5', glow: 'rgba(93,199,245,0.22)', fg: '#001624' },
-  rose:  { go: '#FF7AB6', glow: 'rgba(255,122,182,0.22)', fg: '#220018' },
-  amber: { go: '#FFB347', glow: 'rgba(255,179,71,0.22)', fg: '#221400' },
-};
+// The colours for each theme/accent pair live in styles/tokens.css, keyed off
+// data-theme / data-accent on <html>. This hook only decides which is active.
+const THEMES = ['dark', 'light'];
+const ACCENTS = ['lime', 'sky', 'rose', 'amber'];
 
 const THEME_KEY = 'smart_sheduler_theme';
 const ACCENT_KEY = 'smart_sheduler_accent';
 
-function readStored(key, fallback) {
+// useLayoutEffect warns when it runs during server rendering.
+const useBeforePaint = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+function readStored(key, allowed, fallback) {
   if (typeof window === 'undefined') return fallback;
   try {
-    return window.localStorage.getItem(key) || fallback;
+    const value = window.localStorage.getItem(key);
+    return allowed.includes(value) ? value : fallback;
   } catch {
     return fallback;
   }
@@ -34,23 +36,27 @@ function applyTheme(theme) {
 
 function applyAccent(accent) {
   if (typeof document === 'undefined') return;
-  const preset = ACCENT_PRESETS[accent] || ACCENT_PRESETS.lime;
-  const s = document.documentElement.style;
-  s.setProperty('--go', preset.go);
-  s.setProperty('--go-glow', preset.glow);
-  s.setProperty('--go-fg', preset.fg);
+  document.documentElement.dataset.accent = accent;
 }
 
 export function useTheme() {
-  const [theme, setThemeState] = useState(() => readStored(THEME_KEY, 'dark'));
-  const [accent, setAccentState] = useState(() => readStored(ACCENT_KEY, 'lime'));
+  // Start from the same defaults the server rendered with and pick up the
+  // stored choice right after mount. Reading localStorage for the *initial*
+  // state makes the first client render disagree with the server's HTML, and
+  // React keeps the server's markup — so after a reload the Settings toggles
+  // showed Dark / Lime as selected whatever was actually in use.
+  const [theme, setThemeState] = useState('dark');
+  const [accent, setAccentState] = useState('lime');
   const userTouchedRef = useRef(false);
 
-  // Re-apply on mount in case the inline bootstrap script didn't run (SSR-only fallback).
-  useEffect(() => {
-    applyTheme(theme);
-    applyAccent(accent);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  useBeforePaint(() => {
+    const storedTheme = readStored(THEME_KEY, THEMES, 'dark');
+    const storedAccent = readStored(ACCENT_KEY, ACCENTS, 'lime');
+    setThemeState(storedTheme);
+    setAccentState(storedAccent);
+    // Re-apply in case the inline bootstrap script in app/layout.js didn't run.
+    applyTheme(storedTheme);
+    applyAccent(storedAccent);
   }, []);
 
   // Hydrate from /api/preferences once. Skip if user already toggled.
@@ -60,26 +66,21 @@ export function useTheme() {
       try {
         const data = await apiFetch('/api/preferences');
         if (!alive || userTouchedRef.current) return;
-        if (data && typeof data === 'object') {
-          const nextTheme = data.theme || theme;
-          const nextAccent = data.accent || accent;
-          if (nextTheme !== theme) {
-            setThemeState(nextTheme);
-            applyTheme(nextTheme);
-            writeStored(THEME_KEY, nextTheme);
-          }
-          if (nextAccent !== accent) {
-            setAccentState(nextAccent);
-            applyAccent(nextAccent);
-            writeStored(ACCENT_KEY, nextAccent);
-          }
+        if (THEMES.includes(data?.theme) && data.theme !== readStored(THEME_KEY, THEMES, 'dark')) {
+          setThemeState(data.theme);
+          applyTheme(data.theme);
+          writeStored(THEME_KEY, data.theme);
+        }
+        if (ACCENTS.includes(data?.accent) && data.accent !== readStored(ACCENT_KEY, ACCENTS, 'lime')) {
+          setAccentState(data.accent);
+          applyAccent(data.accent);
+          writeStored(ACCENT_KEY, data.accent);
         }
       } catch {
         // fall back to stored / defaults
       }
     })();
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setTheme = useCallback(async (v) => {

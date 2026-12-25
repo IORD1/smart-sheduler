@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PhoneFrame from '../components/ui/PhoneFrame';
 import Chip from '../components/ui/Chip';
@@ -10,9 +10,15 @@ import { useGoogleAuth } from '../hooks/useGoogleAuth';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { signIn } = useGoogleAuth();
+  const { signIn, ready, token } = useGoogleAuth();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  // Already signed in (a still-valid token from an earlier visit): go straight
+  // to the schedule instead of asking for the Google popup again.
+  useEffect(() => {
+    if (ready && token) router.replace('/schedule');
+  }, [ready, token, router]);
 
   const handleContinue = async () => {
     setError(null);
@@ -21,7 +27,15 @@ export default function LoginPage() {
       await signIn();
       router.push('/schedule');
     } catch (err) {
-      setError(err?.message || 'Sign-in failed. Try again.');
+      if (err?.type === 'popup_closed') {
+        // The user closed the Google window — not an error worth reporting.
+      } else if (err?.type === 'popup_failed_to_open') {
+        setError('Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.');
+      } else if (err?.error === 'access_denied') {
+        setError('Calendar access was declined. The scheduler needs it to plan around your events.');
+      } else {
+        setError(err?.message || 'Sign-in failed. Try again.');
+      }
     } finally {
       setBusy(false);
     }
@@ -72,7 +86,7 @@ export default function LoginPage() {
               fontSize: 36,
               fontWeight: 700,
               margin: 0,
-              letterSpacing: -0.03,
+              letterSpacing: '-0.03em',
               lineHeight: 1.05,
               color: 'var(--fg)',
             }}

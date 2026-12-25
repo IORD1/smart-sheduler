@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import PhoneFrame from '../../components/ui/PhoneFrame';
@@ -14,8 +14,7 @@ import ScheduleHybridView from '../../components/features/ScheduleHybridView';
 import { RowSkel, SkelStack } from '../../components/ui/Skeletons';
 import { useGoogleAuth } from '../../hooks/useGoogleAuth';
 import { listEventsTodayFromCalendars } from '../../services/googleCalendar';
-import { dateToHHMM } from '../../lib/time';
-import { classify } from '../../lib/categories';
+import { splitCalendarEvents } from '../../lib/calendarEvents';
 import { apiFetch } from '../../lib/userId';
 
 const VIEW_OPTIONS = [
@@ -38,35 +37,6 @@ function computeTodayLabels() {
   return { day, date };
 }
 
-function toViewEvent(raw) {
-  if (!raw?.start?.dateTime || !raw?.end?.dateTime) return null;
-  const fallback = raw.sourceIsPrimary === false ? 'Work Busy' : '(no title)';
-  const title = raw.summary || fallback;
-  return {
-    id: raw.id,
-    title,
-    start: dateToHHMM(raw.start.dateTime),
-    end: dateToHHMM(raw.end.dateTime),
-    category: classify(title),
-    locked: true,
-    priority: false,
-    htmlLink: raw.htmlLink || null,
-  };
-}
-
-// All-day events have a `start.date` but no `start.dateTime`.
-function isAllDay(raw) {
-  return !!(raw?.start?.date && !raw?.start?.dateTime);
-}
-
-function toAllDayEvent(raw) {
-  return {
-    id: raw.id,
-    title: raw.summary || '(no title)',
-    htmlLink: raw.htmlLink || null,
-  };
-}
-
 export default function SchedulePage() {
   const router = useRouter();
   const { ready, token } = useGoogleAuth();
@@ -82,7 +52,8 @@ export default function SchedulePage() {
 
   const carouselRef = useRef(null);
   const slideRefs = useRef([null, null, null]);
-  const hasLoadedRef = useRef(false);
+  // Mirrors `view` so effects can read the latest value without re-subscribing.
+  const viewRef = useRef('list');
   const putTimerRef = useRef(null);
 
   // Load preferences (saved view + selected calendars) and events together,
@@ -113,28 +84,14 @@ export default function SchedulePage() {
       }
       if (cancelled) return;
 
+      viewRef.current = initialView;
       setView(initialView);
-      requestAnimationFrame(() => {
-        const idx = VIEW_INDEX[initialView] ?? 0;
-        const slide = slideRefs.current[idx];
-        const root = carouselRef.current;
-        if (slide && root) {
-          root.scrollLeft = slide.offsetLeft;
-        }
-        requestAnimationFrame(() => {
-          hasLoadedRef.current = true;
-        });
-      });
 
       try {
         const items = await listEventsTodayFromCalendars(calendarIds);
         if (cancelled) return;
-        const allDay = items.filter(isAllDay).map(toAllDayEvent);
-        const mapped = items
-          .filter((it) => !isAllDay(it))
-          .map(toViewEvent)
-          .filter(Boolean);
-        setEvents(mapped);
+        const { timed, allDay } = splitCalendarEvents(items);
+        setEvents(timed);
         setAllDayEvents(allDay);
       } catch (err) {
         console.error('failed to list events', err);
@@ -150,6 +107,18 @@ export default function SchedulePage() {
       cancelled = true;
     };
   }, [ready, token, router]);
+
+  // Open the carousel on the saved slide. It only exists once loading has
+  // finished (the skeleton renders in its place until then), so this has to
+  // happen when it mounts — not when the preference arrives. Doing it before
+  // paint also means the observer below first sees the restored slide rather
+  // than "list", which it would otherwise save over the user's choice.
+  useLayoutEffect(() => {
+    if (loading) return;
+    const root = carouselRef.current;
+    if (!root) return;
+    root.scrollLeft = (VIEW_INDEX[viewRef.current] ?? 0) * root.clientWidth;
+  }, [loading]);
 
   // IntersectionObserver — tracks which slide is most visible.
   useEffect(() => {
@@ -176,20 +145,18 @@ export default function SchedulePage() {
         });
         if (bestIdx === -1 || bestRatio < 0.5) return;
         const nextView = VIEW_OPTIONS[bestIdx].v;
-        setView((prev) => {
-          if (prev === nextView) return prev;
-          // Persist only when a real swipe (post-initial-load) changed the view.
-          if (hasLoadedRef.current) {
-            if (putTimerRef.current) clearTimeout(putTimerRef.current);
-            putTimerRef.current = setTimeout(() => {
-              apiFetch('/api/preferences', {
-                method: 'PUT',
-                body: JSON.stringify({ scheduleView: nextView }),
-              }).catch(() => {});
-            }, 300);
-          }
-          return nextView;
-        });
+        if (nextView === viewRef.current) return;
+        viewRef.current = nextView;
+        setView(nextView);
+        // The slide changed, so remember it (debounced — a tap-to-jump from
+        // list to hybrid passes over timeline on the way).
+        if (putTimerRef.current) clearTimeout(putTimerRef.current);
+        putTimerRef.current = setTimeout(() => {
+          apiFetch('/api/preferences', {
+            method: 'PUT',
+            body: JSON.stringify({ scheduleView: nextView }),
+          }).catch(() => {});
+        }, 300);
       },
       { root, threshold: [0.25, 0.5, 0.75, 1] }
     );
@@ -209,11 +176,10 @@ export default function SchedulePage() {
 
   // Tap-to-jump from the segmented control.
   const jumpTo = (v) => {
-    const idx = VIEW_INDEX[v];
-    const slide = slideRefs.current[idx];
-    if (slide) {
-      slide.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
-    }
+    const root = carouselRef.current;
+    if (!root) return;
+    // Scroll the carousel itself; scrollIntoView can also move the page.
+    root.scrollTo({ left: VIEW_INDEX[v] * root.clientWidth, behavior: 'smooth' });
   };
 
   return (
@@ -227,7 +193,7 @@ export default function SchedulePage() {
         center={
           <Greeting
             day={todayLabels?.day || 'TODAY'}
-            date={todayLabels?.date}
+            date={todayLabels?.date ?? ''}
           />
         }
         right={
@@ -274,7 +240,7 @@ export default function SchedulePage() {
                 alignItems: 'center',
                 gap: 5,
                 textTransform: 'uppercase',
-                letterSpacing: 0.04,
+                letterSpacing: '0.04em',
               }}
             >
               <Icon name={o.i} size={11} /> {o.v}
@@ -288,7 +254,7 @@ export default function SchedulePage() {
             fontFamily: 'var(--font-mono)',
           }}
         >
-          {events.length} blocks
+          {events.length} {events.length === 1 ? 'block' : 'blocks'}
         </span>
       </div>
       {allDayEvents.length > 0 ? (
@@ -308,7 +274,7 @@ export default function SchedulePage() {
             <span
               style={{
                 fontSize: 9,
-                letterSpacing: 0.08,
+                letterSpacing: '0.08em',
                 textTransform: 'uppercase',
                 color: 'var(--fg-2)',
                 fontFamily: 'var(--font-mono)',

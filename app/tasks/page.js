@@ -20,7 +20,7 @@ import { useTodos } from '../../hooks/useTodos';
 
 export default function TasksPage() {
   const router = useRouter();
-  const { todos = [], isLoading, addTodo, removeTodo, reorderTodos } = useTodos();
+  const { todos = [], isLoading, error, addTodo, removeTodo, reorderTodos, reload } = useTodos();
   const [draft, setDraft] = useState('');
   // pendingDeletion: { id, task, timeoutId } | null
   // Holds the row that is hidden but not yet deleted on the server. The
@@ -45,6 +45,13 @@ export default function TasksPage() {
 
   const handleScheduleClick = () => {
     if (visibleTodos.length === 0) return;
+    // Commit a delete that is still in its undo window, so the AI isn't asked
+    // to schedule a task the user just removed.
+    if (pendingRef.current) {
+      clearTimeout(pendingRef.current.timeoutId);
+      removeTodo(pendingRef.current.id);
+      setPendingDeletion(null);
+    }
     router.push('/preview');
   };
 
@@ -84,10 +91,8 @@ export default function TasksPage() {
         }
         center={<Greeting day="TODAY · BRAIN DUMP" />}
         right={
-          <Link href="/settings" aria-label="Settings">
-            <button type="button" className="ss-iconbtn">
-              <Icon name="settings" size={16} />
-            </button>
+          <Link href="/settings" className="ss-iconbtn" aria-label="Settings">
+            <Icon name="settings" size={16} />
           </Link>
         }
       />
@@ -106,78 +111,123 @@ export default function TasksPage() {
         count={`${visibleTodos.length} · ${formatDuration(totalMin) || '0m'} total`}
       />
 
+      {/* The list and the undo toast share this box, so the toast sits at the
+          bottom of the list instead of on top of the composer below it. */}
       <div
-        className="ss-scroll"
-        style={{ flex: 1, padding: '0 16px', minHeight: 0, position: 'relative' }}
+        style={{
+          flex: 1,
+          minHeight: 0,
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
       >
-        {isLoading && visibleTodos.length === 0 ? (
-          <SkelStack component={RowSkel} count={3} />
-        ) : (
-          <div className="ss-stack ss-stack-tight">
-            <DraggableList
-              items={visibleTodos}
-              getId={(t) => t._id}
-              onReorder={(orderedIds) => reorderTodos(orderedIds)}
-              renderItem={(t, { dragHandleProps }) => (
-                <TodoRow
-                  todo={t}
-                  idx={t.position}
-                  onRequestDelete={() => handleRequestDelete(t)}
-                  dragHandleProps={dragHandleProps}
-                />
-              )}
-            />
-          </div>
-        )}
-        <div style={{ height: 8 }} />
-      </div>
-
-      {pendingDeletion ? (
         <div
-          role="status"
-          aria-live="polite"
-          className="ss-card"
-          style={{
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: 88,
-            padding: '10px 12px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            fontSize: 12,
-            color: 'var(--fg)',
-            background: 'var(--surface-1)',
-            border: '1px solid var(--hairline)',
-            boxShadow: 'var(--shadow-md)',
-            fontFamily: 'var(--font-mono)',
-            zIndex: 5,
-          }}
+          className="ss-scroll"
+          style={{ flex: 1, padding: '0 16px', minHeight: 0 }}
         >
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            Deleted {pendingDeletion.task}
-          </span>
-          <button
-            type="button"
-            onClick={handleUndoDelete}
+          {isLoading && visibleTodos.length === 0 ? (
+            <SkelStack component={RowSkel} count={3} />
+          ) : visibleTodos.length === 0 ? (
+            <div
+              style={{
+                padding: '28px 12px',
+                textAlign: 'center',
+                fontSize: 12,
+                lineHeight: 1.55,
+                color: error ? 'var(--prio)' : 'var(--fg-3)',
+              }}
+            >
+              {error ? (
+                <>
+                  Couldn’t load your drafts.{' '}
+                  <button
+                    type="button"
+                    onClick={() => reload()}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      color: 'var(--fg-1)',
+                      font: 'inherit',
+                      textDecoration: 'underline',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Try again
+                  </button>
+                </>
+              ) : (
+                'No drafts yet. Type a task below, or tap a quick-add chip.'
+              )}
+            </div>
+          ) : (
+            <div className="ss-stack ss-stack-tight">
+              <DraggableList
+                items={visibleTodos}
+                getId={(t) => t._id}
+                onReorder={(orderedIds) => reorderTodos(orderedIds)}
+                renderItem={(t, { dragHandleProps }) => (
+                  <TodoRow
+                    todo={t}
+                    onRequestDelete={() => handleRequestDelete(t)}
+                    dragHandleProps={dragHandleProps}
+                  />
+                )}
+              />
+            </div>
+          )}
+          {/* room for the undo toast so it never hides the last row */}
+          <div style={{ height: pendingDeletion ? 56 : 8 }} />
+        </div>
+
+        {pendingDeletion ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="ss-card"
             style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--go)',
-              fontFamily: 'var(--font-mono)',
+              position: 'absolute',
+              left: 16,
+              right: 16,
+              bottom: 8,
+              padding: '10px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
               fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-              padding: '2px 6px',
-              flexShrink: 0,
+              color: 'var(--fg)',
+              background: 'var(--surface-1)',
+              border: '1px solid var(--hairline)',
+              boxShadow: 'var(--shadow-md)',
+              fontFamily: 'var(--font-mono)',
+              zIndex: 5,
             }}
           >
-            Undo
-          </button>
-        </div>
-      ) : null}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Deleted {pendingDeletion.task}
+            </span>
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--go)',
+                fontFamily: 'var(--font-mono)',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                padding: '2px 6px',
+                flexShrink: 0,
+              }}
+            >
+              Undo
+            </button>
+          </div>
+        ) : null}
+      </div>
 
       <QuickAdd onAdd={(parsed) => addTodo(parsed)} />
 

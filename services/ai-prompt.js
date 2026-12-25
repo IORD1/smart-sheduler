@@ -4,17 +4,26 @@ import { formatDuration } from '../lib/time';
 const WORK_HOUR_START = 9;
 const WORK_HOUR_END = 22;
 
+// Each todo is labelled T1, T2, … in the prompt and the model is asked to echo
+// that label back as "id", so a returned row can be tied to its draft without
+// guessing from the title.
+export function todoRef(index) {
+  return `T${index + 1}`;
+}
+
 // events: [{ title, start: "HH:mm", end: "HH:mm", category }]
 // todos:  [{ task, duration: minutes, category, priority }]
 // energy: [{ label, startMin, endMin, level: 1|2|3, type }] | null
-export function buildPrompt({ events, todos, energy }) {
+// timeZone: the user's IANA zone (e.g. "Asia/Kolkata"), sent by the browser.
+export function buildPrompt({ events, todos, energy, timeZone }) {
+  // JSON.stringify quotes the user's text safely (embedded quotes, newlines).
   const eventLines = (events || [])
-    .map((e) => `- "${e.title}" ${e.start}-${e.end} (#${e.category || 'work'})`)
+    .map((e) => `- ${JSON.stringify(e.title)} ${e.start}-${e.end} (#${e.category || 'work'})`)
     .join('\n');
 
   const todoLines = (todos || [])
-    .map((t) => {
-      const parts = [`"${t.task}"`, formatDuration(t.duration || 30)];
+    .map((t, i) => {
+      const parts = [`[${todoRef(i)}] ${JSON.stringify(t.task)}`, formatDuration(t.duration || 30)];
       if (t.category) parts.push(`#${t.category}`);
       if (t.priority) parts.push('priority');
       return `- ${parts.join(' · ')}`;
@@ -24,14 +33,12 @@ export function buildPrompt({ events, todos, energy }) {
   const energyLines = (energy || [])
     .map((w) => {
       const tag = w.level === 3 ? 'PEAK' : w.level === 1 ? 'DIP' : 'STEADY';
-      return `- ${w.label || ''} (${minToHHMM(w.startMin)}-${minToHHMM(w.endMin)}): ${tag}, prefers #${w.type}${w.note ? ' — ' + w.note : ''}`;
+      const prefers = w.type ? `, prefers #${w.type}` : '';
+      return `- ${w.label || ''} (${minToHHMM(w.startMin)}-${minToHHMM(w.endMin)}): ${tag}${prefers}${w.note ? ' — ' + w.note : ''}`;
     })
     .join('\n');
 
-  const now = new Date();
-  const nowStr = now.toLocaleString('en-US', {
-    weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
-  });
+  const nowStr = formatNow(timeZone);
 
   return [
     'You are a personal scheduling assistant. Plan when each todo should happen TODAY using common-sense timing AND the user energy map below.',
@@ -65,12 +72,32 @@ export function buildPrompt({ events, todos, energy }) {
     '7. If a todo cannot fit today within the rules, omit it from the output.',
     '8. Mark each output item with the same category the input had (or your best guess if none was given).',
     '9. Mark priority=true on the output if the input was priority.',
+    '10. Copy each todo\'s label (T1, T2, …) into "id" and its text into "task", both exactly as given. Do not invent todos that are not in the list.',
     '',
     'Return ONLY a JSON object (no prose, no markdown fences) with the exact shape:',
-    '{"todos":[{"task":"...","start_time":"H:MM AM/PM","end_time":"H:MM AM/PM","category":"...","priority":false}]}',
+    '{"todos":[{"id":"T1","task":"...","start_time":"H:MM AM/PM","end_time":"H:MM AM/PM","category":"...","priority":false}]}',
     '',
-    `Top-level key must be exactly "todos". Each item must use the keys "task", "start_time", "end_time", "category", "priority". The "category" must be one of: ${CATEGORY_KEYS.join(', ')}.`,
+    `Top-level key must be exactly "todos". Each item must use the keys "id", "task", "start_time", "end_time", "category", "priority". The "category" must be one of: ${CATEGORY_KEYS.join(', ')}.`,
   ].join('\n');
+}
+
+// "Now" has to be the user's now. The server's own clock is UTC once deployed,
+// so formatting without a zone tells the model the wrong time of day (and,
+// around midnight, the wrong date) — it then plans tasks in the user's past,
+// or decides the day is already over.
+function formatNow(timeZone) {
+  const opts = {
+    weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  };
+  const now = new Date();
+  if (timeZone) {
+    try {
+      return now.toLocaleString('en-US', { ...opts, timeZone });
+    } catch {
+      // unknown zone name — fall through to the server's zone
+    }
+  }
+  return now.toLocaleString('en-US', opts);
 }
 
 function minToHHMM(min) {
@@ -81,4 +108,4 @@ function minToHHMM(min) {
 }
 
 export const SCHEMA_HINT_RETRY =
-  'Your previous response was not valid JSON. Return ONLY a JSON object of the form {"todos":[{"task":"...","start_time":"...","end_time":"...","category":"...","priority":false}]} with no surrounding text or markdown.';
+  'Your previous response was not valid. Return ONLY a JSON object of the form {"todos":[{"id":"T1","task":"...","start_time":"H:MM AM/PM","end_time":"H:MM AM/PM","category":"...","priority":false}]} with no surrounding text or markdown.';

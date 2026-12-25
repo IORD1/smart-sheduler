@@ -18,6 +18,8 @@ let expiresAt = null;
 let email = null;
 let emailPromise = null;
 let signInPromise = null;
+// Rejects the in-flight signIn() promise, if there is one.
+let signInReject = null;
 const listeners = new Set();
 
 function getUserTimeZone() {
@@ -155,23 +157,35 @@ function initGis() {
       client_id: CLIENT_ID,
       scope: SCOPES,
       callback: '',
+      // Fires when the popup is blocked, or closed before the user finishes.
+      // Without it the signIn() promise never settles and the login button
+      // stays stuck on "Connecting…" until the page is reloaded.
+      error_callback: (err) => {
+        if (signInReject) signInReject(err);
+      },
     });
     gisInited = true;
     resolve();
   });
 }
 
-export function signIn() {
-  if (signInPromise) return signInPromise;
-  signInPromise = new Promise((resolve, reject) => {
+function requestToken() {
+  return new Promise((resolve, reject) => {
     if (!tokenClient) return reject(new Error('google identity not initialised'));
+    signInReject = reject;
     tokenClient.callback = (resp) => {
       if (resp.error) return reject(resp);
-      const t = gapi().client.getToken();
+      // GIS hands the token to gapi itself; fall back to the response if not.
+      let t = gapi().client.getToken();
+      if (!t?.access_token && resp.access_token) {
+        t = { access_token: resp.access_token, expires_in: resp.expires_in };
+        gapi().client.setToken(t);
+      }
+      if (!t?.access_token) return reject(new Error('Google did not return an access token'));
       token = t.access_token;
-      expiresIn = t.expires_in;
+      expiresIn = Number(t.expires_in) || 3600;
       // 60s safety margin so we don't hand off a token that's about to die.
-      expiresAt = Date.now() + (Number(expiresIn) - 60) * 1000;
+      expiresAt = Date.now() + (expiresIn - 60) * 1000;
       writeStoredToken(token, expiresAt);
       notify();
       resolve(t);
@@ -181,8 +195,18 @@ export function signIn() {
     } catch (err) {
       reject(err);
     }
-  }).finally(() => {
+  });
+}
+
+export function signIn() {
+  if (signInPromise) return signInPromise;
+  // Normally the Google scripts are ready long before anyone taps the button,
+  // so the popup opens synchronously inside the tap. If they are still loading,
+  // wait for them instead of failing with "not initialised".
+  const pending = tokenClient ? requestToken() : init().then(requestToken);
+  signInPromise = pending.finally(() => {
     signInPromise = null;
+    signInReject = null;
   });
   return signInPromise;
 }
@@ -265,7 +289,7 @@ export async function listCalendars() {
 // transient 5xx) are logged and skipped — the rest still render.
 export async function listEventsTodayFromCalendars(calendarIds) {
   const ids = Array.isArray(calendarIds) && calendarIds.length > 0
-    ? calendarIds
+    ? [...new Set(calendarIds)]
     : ['primary'];
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -291,12 +315,20 @@ export async function listEventsTodayFromCalendars(calendarIds) {
   // If primary itself 401/403'd, treat it as auth failure (clear token).
   // For secondaries, log + drop. Tag each event with its source calendar
   // so the UI/AI can relabel cross-calendar "Busy" mirrors.
+  //
+  // The same meeting often sits on several of the user's calendars (their own
+  // copy plus a shared team calendar). Keep the first copy — primary is always
+  // fetched first — so it isn't listed, counted and sent to the AI twice.
   const merged = [];
+  const seen = new Set();
   settled.forEach((r, i) => {
     const id = ids[i];
     if (r.status === 'fulfilled') {
       const items = r.value?.result?.items || [];
       for (const item of items) {
+        const key = `${item.iCalUID || item.id}|${item.start?.dateTime || item.start?.date || ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
         merged.push({
           ...item,
           sourceCalendarId: id,

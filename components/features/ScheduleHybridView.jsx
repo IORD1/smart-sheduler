@@ -3,6 +3,11 @@ import Chip from '../ui/Chip';
 import { CATEGORIES } from '../../lib/categories';
 import { tToMin, durMin, minToShort, formatDuration } from '../../lib/time';
 import { computeScheduleGaps } from '../../lib/scheduleGaps';
+import { computeDayRange, DAY_START_MIN, DAY_END_MIN } from '../../lib/timelineLayout';
+import ScheduleEmpty from './ScheduleEmpty';
+
+// Height of the mini-timeline rail, in px, whatever span of the day it covers.
+const RAIL_HEIGHT = 420;
 
 function GapRow({ durMin }) {
   return (
@@ -15,7 +20,7 @@ function GapRow({ durMin }) {
         fontSize: 10,
         color: 'var(--fg-2)',
         fontFamily: 'var(--font-mono)',
-        letterSpacing: 0.04,
+        letterSpacing: '0.04em',
         textTransform: 'uppercase',
       }}
     >
@@ -26,56 +31,25 @@ function GapRow({ durMin }) {
 
 export default function ScheduleHybridView({
   events = [],
-  dayStart = 8 * 60,
-  dayEnd = 22 * 60,
+  dayStart: defaultDayStart = DAY_START_MIN,
+  dayEnd: defaultDayEnd = DAY_END_MIN,
   onEventClick,
 }) {
-  const totalMin = dayEnd - dayStart;
-  const px = (m) => m * 0.5;
+  if (events.length === 0) return <ScheduleEmpty />;
 
-  if (events.length === 0) {
-    return (
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          padding: '0 24px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <div
-          className="ss-card"
-          style={{
-            textAlign: 'center',
-            color: 'var(--fg-2)',
-            fontSize: 12,
-            lineHeight: 1.55,
-            maxWidth: 260,
-          }}
-        >
-          Nothing scheduled yet. Tap + to add a task or the sparkles icon to
-          plan with AI.
-        </div>
-      </div>
-    );
-  }
+  // Stretch the rail when something sits outside the default 8:00–22:00.
+  const { dayStart, dayEnd } = computeDayRange(events, defaultDayStart, defaultDayEnd);
+  const totalMin = dayEnd - dayStart;
+  const px = (m) => (m * RAIL_HEIGHT) / totalMin;
+  const labelCount = Math.floor(totalMin / 120) + 1;
 
   const sorted = [...events].sort(
     (a, b) => tToMin(a.start) - tToMin(b.start)
   );
-  const gaps = computeScheduleGaps(sorted);
-  // Pair each gap with the sorted-event index it follows.
-  const gapByIndex = new Map();
-  let gIdx = 0;
-  for (let i = 0; i < sorted.length - 1 && gIdx < gaps.length; i++) {
-    if (tToMin(sorted[i].end) === gaps[gIdx].startMin
-        && tToMin(sorted[i + 1].start) === gaps[gIdx].endMin) {
-      gapByIndex.set(i, gaps[gIdx]);
-      gIdx++;
-    }
-  }
+  // Each gap says which event (by position in `sorted`) it follows.
+  const gapByIndex = new Map(
+    computeScheduleGaps(sorted).map((g) => [g.afterIndex, g])
+  );
 
   return (
     <div
@@ -93,14 +67,14 @@ export default function ScheduleHybridView({
         style={{
           width: 40,
           position: 'relative',
-          height: px(totalMin),
+          height: RAIL_HEIGHT,
           flexShrink: 0,
         }}
       >
-        {Array.from({ length: 8 }).map((_, i) => {
+        {Array.from({ length: labelCount }).map((_, i) => {
           const top = px(i * 120);
           const m = dayStart + i * 120;
-          const h = Math.floor(m / 60);
+          const h = Math.floor(m / 60) % 24;
           const ampm = h >= 12 ? 'pm' : 'am';
           const h12 = ((h + 11) % 12) + 1;
           return (
@@ -182,7 +156,7 @@ export default function ScheduleHybridView({
                 >
                   <div className="row-body">
                     <div className="row-title" style={{ fontSize: 13 }}>
-                      {ev.priority ? <span style={{ color: 'var(--prio)' }}>!</span> : null}
+                      {ev.priority ? <span style={{ color: 'var(--prio)' }}>! </span> : null}
                       {ev.title}
                     </div>
                     <div className="row-meta" style={{ fontSize: 10 }}>

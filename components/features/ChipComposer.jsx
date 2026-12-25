@@ -30,7 +30,8 @@ export default function ChipComposer({
   };
 
   const handleKey = (e) => {
-    if (e.key === 'Enter' && parsed.task) {
+    // Enter while an IME is composing confirms the composition, not the task.
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing && parsed.task) {
       submit();
     }
   };
@@ -72,12 +73,15 @@ export default function ChipComposer({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKey}
+          aria-label="New task"
+          enterKeyHint="done"
         />
         <button
           type="button"
           className="ss-composer-send"
           onClick={submit}
           disabled={!parsed.task}
+          aria-label="Add task"
         >
           <Icon name="plus" size={20} stroke={2.4} />
         </button>

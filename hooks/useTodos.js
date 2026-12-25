@@ -43,6 +43,9 @@ function init() {
       state.error = null;
     } catch (e) {
       state.error = e;
+      // Don't cache a failed load: the next screen that mounts (or a manual
+      // retry) should get a fresh attempt instead of a permanently empty list.
+      initPromise = null;
     } finally {
       state.isLoading = false;
       notify();
@@ -130,19 +133,22 @@ async function reorderTodos(orderedIds) {
   if (!Array.isArray(orderedIds)) return;
   const priorOrder = state.todos;
   const byId = new Map(state.todos.map((t) => [t._id, t]));
-  const reordered = orderedIds
-    .map((id, idx) => {
-      const t = byId.get(id);
-      return t ? { ...t, position: idx } : null;
-    })
-    .filter(Boolean);
+  // The caller may only know about some of the todos — /tasks hides a row
+  // while its delete can still be undone. Rows it didn't mention keep their
+  // slot; the rest are refilled in the new order. (Replacing the list with
+  // just `orderedIds` dropped the hidden row, so Undo had nothing to restore.)
+  const queue = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+  const moved = new Set(queue.map((t) => t._id));
+  const reordered = state.todos
+    .map((t) => (moved.has(t._id) ? queue.shift() : t))
+    .map((t, idx) => ({ ...t, position: idx }));
   state.todos = reordered;
   notify();
   try {
     await apiFetch('/api/todos/reorder', {
       method: 'POST',
       body: JSON.stringify({
-        order: orderedIds.map((id, idx) => ({ id, position: idx })),
+        order: reordered.map((t, idx) => ({ id: t._id, position: idx })),
       }),
     });
   } catch (e) {
@@ -162,7 +168,7 @@ async function clearAll() {
   try {
     await apiFetch('/api/todos', {
       method: 'DELETE',
-      body: JSON.stringify({}),
+      body: JSON.stringify({ all: true }),
     });
   } catch (e) {
     state.error = e;
@@ -189,6 +195,7 @@ export function useTodos() {
     removeTodo,
     reorderTodos,
     clearAll,
+    reload: refetch,
   };
 }
 

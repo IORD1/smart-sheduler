@@ -3,6 +3,8 @@
 import { CATEGORIES, CATEGORY_KEYS } from '../../lib/categories';
 import { minToShort, hhmmToMin } from '../../lib/time';
 
+const LEVEL_NAMES = { 1: 'dip', 2: 'steady', 3: 'peak' };
+
 const inputBase = {
   background: 'var(--surface-2)',
   border: '1px solid var(--hairline)',
@@ -93,23 +95,37 @@ export default function EnergyWindowRow({ window: w, onChange }) {
             />
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 3, paddingTop: 6, flexShrink: 0 }}>
+        <div
+          role="group"
+          aria-label="Energy level"
+          style={{ display: 'flex', flexShrink: 0, marginRight: -3 }}
+        >
           {[1, 2, 3].map((n) => (
+            // The bar is 6px wide; the button around it is the tap target.
             <button
               key={n}
               type="button"
-              aria-label={`Set level ${n}`}
+              aria-label={`Energy level ${n} of 3 (${LEVEL_NAMES[n]})`}
+              aria-pressed={w.level === n}
+              title={LEVEL_NAMES[n]}
               onClick={() => setLevel(n)}
               style={{
-                width: 6,
-                height: 18,
-                borderRadius: 3,
-                padding: 0,
+                padding: '6px 3px 10px',
                 border: 'none',
+                background: 'transparent',
                 cursor: 'pointer',
-                background: n <= w.level ? `var(--cat-${w.type || 'personal'})` : 'var(--surface-3)',
               }}
-            />
+            >
+              <span
+                style={{
+                  display: 'block',
+                  width: 6,
+                  height: 18,
+                  borderRadius: 3,
+                  background: n <= w.level ? `var(--cat-${w.type || 'personal'})` : 'var(--surface-3)',
+                }}
+              />
+            </button>
           ))}
         </div>
       </div>

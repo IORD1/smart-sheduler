@@ -46,9 +46,16 @@ export default function ProposalRow({ ev, dragHandleProps }) {
           }}
         >
           {ev.priority ? <span style={{ color: 'var(--prio)' }}>!</span> : null}
-          {ev.title}
+          {/* The title is its own box so it can shrink and ellipsize; as bare
+              text in this flex row it pushed the NEW chip out of view. */}
+          <span
+            style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+            title={ev.title}
+          >
+            {ev.title}
+          </span>
           {ev.new ? (
-            <Chip kind="go" style={{ fontSize: 9, padding: '2px 6px' }}>
+            <Chip kind="go" style={{ fontSize: 9, padding: '2px 6px', flexShrink: 0 }}>
               NEW
             </Chip>
           ) : null}

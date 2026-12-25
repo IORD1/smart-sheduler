@@ -90,6 +90,8 @@ export default function SettingsPage() {
     }
   };
 
+  const signedIn = ready && !!token;
+
   const handleSignOut = () => {
     try {
       signOut();
@@ -108,7 +110,6 @@ export default function SettingsPage() {
           </Link>
         }
         center={<Greeting day="SETTINGS" date="Personalize your scheduler" />}
-        right={<span />}
       />
 
       <div
@@ -124,17 +125,18 @@ export default function SettingsPage() {
                 color: 'var(--fg-3)',
                 fontFamily: 'var(--font-mono)',
                 textTransform: 'uppercase',
-                letterSpacing: 0.06,
+                letterSpacing: '0.06em',
                 marginBottom: 10,
               }}
             >
               Theme
             </div>
-            <div style={{ marginBottom: 12 }}>
+            <div style={{ marginBottom: 14 }}>
               <Segment
                 value={theme}
                 onChange={setTheme}
                 options={THEME_OPTIONS}
+                style={{ margin: 0 }}
               />
             </div>
             <div
@@ -143,7 +145,7 @@ export default function SettingsPage() {
                 color: 'var(--fg-3)',
                 fontFamily: 'var(--font-mono)',
                 textTransform: 'uppercase',
-                letterSpacing: 0.06,
+                letterSpacing: '0.06em',
                 marginBottom: 10,
               }}
             >
@@ -153,6 +155,7 @@ export default function SettingsPage() {
               value={accent}
               onChange={setAccent}
               options={ACCENT_OPTIONS}
+              style={{ margin: 0 }}
             />
           </div>
 
@@ -164,7 +167,7 @@ export default function SettingsPage() {
                 color: 'var(--fg-3)',
                 fontFamily: 'var(--font-mono)',
                 textTransform: 'uppercase',
-                letterSpacing: 0.06,
+                letterSpacing: '0.06em',
                 marginBottom: 10,
               }}
             >
@@ -211,7 +214,7 @@ export default function SettingsPage() {
                   color: 'var(--fg-3)',
                   fontFamily: 'var(--font-mono)',
                   textTransform: 'uppercase',
-                  letterSpacing: 0.06,
+                  letterSpacing: '0.06em',
                   marginBottom: 4,
                 }}
               >
@@ -311,7 +314,7 @@ export default function SettingsPage() {
                 color: 'var(--fg-3)',
                 fontFamily: 'var(--font-mono)',
                 textTransform: 'uppercase',
-                letterSpacing: 0.06,
+                letterSpacing: '0.06em',
                 marginBottom: 10,
               }}
             >
@@ -332,40 +335,55 @@ export default function SettingsPage() {
                 {email || 'Signed in'}
               </div>
             ) : null}
-            <Button
-              variant="ghost"
-              style={{ width: '100%' }}
-              onClick={handleSignOut}
-            >
-              Sign out
-            </Button>
+            {signedIn || !ready ? (
+              <Button
+                variant="ghost"
+                style={{ width: '100%' }}
+                onClick={handleSignOut}
+                disabled={!ready}
+              >
+                Sign out
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                style={{ width: '100%' }}
+                onClick={() => router.push('/')}
+              >
+                Sign in with Google
+              </Button>
+            )}
           </div>
         </div>
-        {toast ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="ss-card"
-            style={{
-              position: 'fixed',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              bottom: 32,
-              padding: '10px 14px',
-              fontSize: 12,
-              color: 'var(--prio)',
-              background: 'var(--surface-1)',
-              border: '1px solid var(--hairline)',
-              boxShadow: 'var(--shadow-md)',
-              fontFamily: 'var(--font-mono)',
-              zIndex: 5,
-              maxWidth: 320,
-            }}
-          >
-            {toast}
-          </div>
-        ) : null}
       </div>
+
+      {/* Anchored to the phone screen like the other toasts. (It used to be
+          position: fixed, which on desktop pinned it to the browser window,
+          outside the phone frame.) */}
+      {toast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="ss-card"
+          style={{
+            position: 'absolute',
+            left: 16,
+            right: 16,
+            bottom: 24,
+            padding: '10px 12px',
+            fontSize: 12,
+            color: 'var(--prio)',
+            background: 'var(--surface-1)',
+            border: '1px solid var(--hairline)',
+            boxShadow: 'var(--shadow-md)',
+            textAlign: 'center',
+            fontFamily: 'var(--font-mono)',
+            zIndex: 5,
+          }}
+        >
+          {toast}
+        </div>
+      ) : null}
     </PhoneFrame>
   );
 }

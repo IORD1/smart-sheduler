@@ -1,26 +1,34 @@
 import { extractJson } from '../lib/parseJson';
 import { CATEGORY_KEYS } from '../lib/categories';
-import { buildPrompt, SCHEMA_HINT_RETRY } from './ai-prompt';
+import { clockToMin, minToShort } from '../lib/time';
+import { buildPrompt, todoRef, SCHEMA_HINT_RETRY } from './ai-prompt';
 
-const GEMINI_MODEL = 'gemini-3-flash-preview';
+// Preview models can be retired at short notice; GEMINI_MODEL lets a deployment
+// switch without a code change.
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
 const GEMINI_API_VERSION = 'v1beta';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/${GEMINI_API_VERSION}/models/${GEMINI_MODEL}:generateContent`;
 
-export async function scheduleTodos({ events, todos, energy }) {
+export async function scheduleTodos({ events, todos, energy, timeZone }) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('Missing GEMINI_API_KEY in environment');
 
-  const prompt = buildPrompt({ events, todos, energy });
+  const prompt = buildPrompt({ events, todos, energy, timeZone });
 
   const text = await generate(prompt, apiKey);
   try {
-    return validate(extractJson(text));
+    return validate(extractJson(text), todos);
   } catch {
     const retry = await generate(
       `${prompt}\n\n${SCHEMA_HINT_RETRY}\n\nPrevious response:\n${text}`,
       apiKey
     );
-    return validate(extractJson(retry));
+    try {
+      return validate(extractJson(retry), todos);
+    } catch (err) {
+      console.error('[gemini] unusable answer after retry:', err.message);
+      throw new Error('The AI returned a plan that couldn’t be read. Try again.');
+    }
   }
 }
 
@@ -40,34 +48,99 @@ async function generate(prompt, apiKey) {
     });
   } catch (err) {
     if (err?.name === 'AbortError') {
-      throw new Error('Gemini request timed out (30s)');
+      throw new Error('The AI took too long to respond. Try again.');
     }
     throw err;
   } finally {
     clearTimeout(timer);
   }
   if (!response.ok) {
+    // The raw body is a JSON blob meant for developers — log it, and give the
+    // person looking at the screen something they can act on.
     const detail = await response.text().catch(() => '');
-    throw new Error(`Gemini ${response.status}: ${detail || response.statusText}`);
+    console.error(`[gemini] ${response.status}: ${detail || response.statusText}`);
+    throw new Error(describeFailure(response.status));
   }
   const data = await response.json();
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') ?? '';
-  if (!text) throw new Error('Gemini returned no text content');
+  if (!text) throw new Error('The AI returned an empty answer. Try again.');
   return text;
 }
 
-function validate(parsed) {
+function describeFailure(status) {
+  if (status === 429) return 'The AI is getting too many requests right now. Try again in a minute.';
+  if (status === 404) return 'The configured AI model is not available.';
+  if (status >= 500) return 'The AI service is having trouble. Try again.';
+  return `The AI service rejected the request (${status}).`;
+}
+
+// Checks the model's answer and returns it in one predictable shape:
+//   { todos: [{ id, task, start_time: "HH:mm", end_time: "HH:mm", category, priority }] }
+// `id` is the draft's own id (or null if the row can't be tied to a draft).
+// Throws when the answer is unusable, which triggers the one retry above.
+function validate(parsed, inputTodos = []) {
   if (!parsed || !Array.isArray(parsed.todos)) {
     throw new Error('Invalid schedule shape: missing todos array');
   }
-  for (const t of parsed.todos) {
-    if (typeof t.task !== 'string' || typeof t.start_time !== 'string' || typeof t.end_time !== 'string') {
+
+  const refToIndex = new Map(inputTodos.map((_, i) => [todoRef(i).toLowerCase(), i]));
+  const titleToIndexes = new Map();
+  inputTodos.forEach((t, i) => {
+    const key = normalise(t.task);
+    if (!titleToIndexes.has(key)) titleToIndexes.set(key, []);
+    titleToIndexes.get(key).push(i);
+  });
+  const claimed = new Set();
+
+  // Prefer the echoed label, fall back to an exact title match. A draft is
+  // claimed once, so two rows can never point at the same draft.
+  const matchDraft = (item) => {
+    const byRef = refToIndex.get(String(item.id ?? '').trim().toLowerCase());
+    if (byRef !== undefined && !claimed.has(byRef)) return byRef;
+    const byTitle = (titleToIndexes.get(normalise(item.task)) || []).find((i) => !claimed.has(i));
+    return byTitle === undefined ? -1 : byTitle;
+  };
+
+  const out = [];
+  for (const item of parsed.todos) {
+    if (!item || typeof item.task !== 'string' || typeof item.start_time !== 'string' || typeof item.end_time !== 'string') {
       throw new Error('Invalid schedule item: missing task/start_time/end_time');
     }
-    if (t.category && !CATEGORY_KEYS.includes(t.category)) {
-      t.category = 'personal';
+    const startMin = clockToMin(item.start_time);
+    const endMin = clockToMin(item.end_time);
+    if (startMin == null || endMin == null) {
+      throw new Error('Invalid schedule item: unreadable start_time/end_time');
     }
-    if (typeof t.priority !== 'boolean') t.priority = !!t.priority;
+    // A slot that ends at or before it starts has run past midnight — it isn't
+    // today's, so leave that todo unscheduled.
+    if (endMin <= startMin) continue;
+
+    const index = matchDraft(item);
+    const draft = index === -1 ? null : inputTodos[index];
+    if (draft) claimed.add(index);
+
+    let category = CATEGORY_KEYS.includes(item.category) ? item.category : null;
+    if (!category) category = CATEGORY_KEYS.includes(draft?.category) ? draft.category : 'personal';
+
+    out.push({
+      id: draft?.id ?? null,
+      task: draft?.task ?? item.task,
+      start_time: minToShort(startMin),
+      end_time: minToShort(endMin),
+      category,
+      priority: draft ? !!draft.priority : !!item.priority,
+      startMin,
+    });
   }
-  return parsed;
+
+  out.sort((a, b) => a.startMin - b.startMin);
+  const result = { todos: out.map(({ startMin, ...rest }) => rest) };
+  if (typeof parsed.summary === 'string' && parsed.summary.trim()) {
+    result.summary = parsed.summary.trim();
+  }
+  return result;
+}
+
+function normalise(text) {
+  return String(text ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 }

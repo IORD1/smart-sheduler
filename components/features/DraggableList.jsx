@@ -34,8 +34,6 @@ function SortableItem({ id, item, renderItem }) {
     zIndex: isDragging ? 10 : 'auto',
   };
 
-  const dragHandleProps = { ref: setNodeRef, ...attributes, ...listeners };
-
   return (
     <div ref={setNodeRef} style={style}>
       {renderItem(item, { dragHandleProps: { ...attributes, ...listeners }, isDragging })}
