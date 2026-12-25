@@ -13,6 +13,7 @@ import { AISummarySkel, ProposalRowSkel, SkelStack } from '../../components/ui/S
 import { tToMin, minToISO, ampmToHHMM } from '../../lib/time';
 import { classify } from '../../lib/categories';
 import { splitCalendarEvents } from '../../lib/calendarEvents';
+import { retimeAfterMove } from '../../lib/replan';
 import { apiFetch } from '../../lib/userId';
 import { useGoogleAuth } from '../../hooks/useGoogleAuth';
 import { listEventsTodayFromCalendars, insertEvent } from '../../services/googleCalendar';
@@ -48,7 +49,11 @@ export default function PreviewPage() {
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [regenSeed, setRegenSeed] = useState(0);
-  const [orderedIds, setOrderedIds] = useState(null);
+  // Times the user changed by dragging a row: id → { start, end }. They win
+  // over the AI's times, and reset with every new plan.
+  const [timeEdits, setTimeEdits] = useState(() => new Map());
+  // What the last drag did: { title, detail, undo: Map | null }
+  const [moveNote, setMoveNote] = useState(null);
   // Ids of proposal rows that are already in the calendar.
   const [addedIds, setAddedIds] = useState(() => new Set());
   // Rows whose insert failed on the last attempt: [{ row, error }]
@@ -134,7 +139,8 @@ export default function PreviewPage() {
           leftOut: Math.max(0, todos.length - items.length),
         });
         // A new plan starts from a clean slate.
-        setOrderedIds(null);
+        setTimeEdits(new Map());
+        setMoveNote(null);
         setAddedIds(new Set());
         setFailed([]);
       } catch (err) {
@@ -159,11 +165,12 @@ export default function PreviewPage() {
         const title = p.task || p.title || '';
         const id = p.id || `n-${idx}-${title}`;
         const done = addedIds.has(id);
+        const edit = timeEdits.get(id);
         return {
           id,
           title,
-          start: ampmToHHMM(p.start_time || p.start),
-          end: ampmToHHMM(p.end_time || p.end),
+          start: edit?.start || ampmToHHMM(p.start_time || p.start),
+          end: edit?.end || ampmToHHMM(p.end_time || p.end),
           category: p.category || classify(title),
           priority: !!p.priority,
           // Once a row is in the calendar it behaves like any other event.
@@ -172,26 +179,61 @@ export default function PreviewPage() {
         };
       })
       .filter((row) => row.start && row.end);
+    // Always in time order, so the list reads as the day will actually run.
     const all = [...existing, ...planned];
-    all.sort((a, b) => tToMin(a.start) - tToMin(b.start));
+    all.sort((a, b) => tToMin(a.start) - tToMin(b.start) || tToMin(a.end) - tToMin(b.end));
     return all;
-  }, [events, proposal, addedIds]);
+  }, [events, proposal, addedIds, timeEdits]);
 
   const newCount = combined.filter((i) => i.new).length;
   const eventCount = combined.filter((i) => !i.new).length;
 
-  const displayItems = useMemo(() => {
-    if (!orderedIds) return combined;
-    const byId = new Map(combined.map((i) => [i.id, i]));
-    const known = new Set(orderedIds);
-    // Rows the saved order doesn't know about must still be shown (and added).
-    return [
-      ...orderedIds.map((id) => byId.get(id)).filter(Boolean),
-      ...combined.filter((i) => !known.has(i.id)),
-    ];
-  }, [combined, orderedIds]);
+  // The note about the last drag clears itself after a few seconds.
+  useEffect(() => {
+    if (!moveNote) return undefined;
+    const timer = setTimeout(() => setMoveNote(null), 7000);
+    return () => clearTimeout(timer);
+  }, [moveNote]);
 
-  const handleReorder = (ids) => setOrderedIds(ids);
+  // Dragging a planned row somewhere else in the day gives it the time that
+  // goes with that place: right after the row it was dropped under. Planned
+  // rows it lands on are pushed later; calendar events never move.
+  const handleReorder = (ids, move) => {
+    if (submitting || !move) return;
+    const byId = new Map(combined.map((row) => [row.id, row]));
+    const row = byId.get(move.id);
+    if (!row || row.locked) return;
+
+    const now = new Date();
+    const changes = retimeAfterMove(
+      ids.map((id) => byId.get(id)).filter(Boolean),
+      move.id,
+      { nowMin: now.getHours() * 60 + now.getMinutes() }
+    );
+    if (!changes) {
+      setMoveNote({ title: row.title, detail: 'Not enough time left today to move it there', undo: null });
+      return;
+    }
+    const mine = changes.get(move.id);
+    if (!mine) {
+      setMoveNote({ title: row.title, detail: `No free time there — it stays at ${row.start}`, undo: null });
+      return;
+    }
+    const others = changes.size - 1;
+    setMoveNote({
+      title: row.title,
+      detail:
+        `Now ${mine.start}–${mine.end}` +
+        (others > 0 ? ` · ${others} other ${others === 1 ? 'task' : 'tasks'} moved later` : ''),
+      undo: timeEdits,
+    });
+    setTimeEdits(new Map([...timeEdits, ...changes]));
+  };
+
+  const handleUndoMove = () => {
+    if (moveNote?.undo && !submitting) setTimeEdits(moveNote.undo);
+    setMoveNote(null);
+  };
 
   const handleDiscard = () => router.push('/tasks');
 
@@ -214,10 +256,12 @@ export default function PreviewPage() {
   // already went through.
   const handleConfirm = async () => {
     if (submitting) return;
-    const rows = displayItems.filter((i) => i.new);
+    const rows = combined.filter((i) => i.new);
     if (rows.length === 0) return;
     setSubmitting(true);
     setError(null);
+    // Once rows start going into the calendar their times can't be undone here.
+    setMoveNote(null);
     try {
       const nowAdded = [];
       const nowFailed = [];
@@ -431,24 +475,95 @@ export default function PreviewPage() {
             </div>
           ) : null}
 
+          {/* The list and the note about the last drag share this box, so the
+              note sits at the bottom of the list, clear of the buttons. */}
           <div
-            className="ss-scroll"
-            style={{ flex: 1, minHeight: 0, padding: '0 16px' }}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              position: 'relative',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
           >
-            <div className="ss-stack ss-stack-tight">
-              <DraggableList
-                items={displayItems}
-                getId={(i) => i.id}
-                onReorder={handleReorder}
-                renderItem={(ev, { dragHandleProps }) => (
-                  <ProposalRow
-                    ev={ev}
-                    dragHandleProps={ev.locked ? undefined : dragHandleProps}
-                  />
-                )}
-              />
+            <div
+              className="ss-scroll"
+              style={{ flex: 1, minHeight: 0, padding: '0 16px' }}
+            >
+              <div className="ss-stack ss-stack-tight">
+                <DraggableList
+                  items={combined}
+                  getId={(i) => i.id}
+                  onReorder={handleReorder}
+                  renderItem={(ev, { dragHandleProps }) => (
+                    <ProposalRow
+                      ev={ev}
+                      dragHandleProps={ev.locked ? undefined : dragHandleProps}
+                    />
+                  )}
+                />
+              </div>
+              {/* room for the note so it never hides the last row */}
+              <div style={{ height: moveNote ? 72 : 16 }} />
             </div>
-            <div style={{ height: 16 }} />
+
+            {moveNote ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="ss-card"
+                style={{
+                  position: 'absolute',
+                  left: 16,
+                  right: 16,
+                  bottom: 8,
+                  padding: '9px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  fontSize: 12,
+                  background: 'var(--surface-1)',
+                  border: '1px solid var(--hairline)',
+                  boxShadow: 'var(--shadow-md)',
+                  fontFamily: 'var(--font-mono)',
+                  zIndex: 5,
+                }}
+              >
+                <div style={{ minWidth: 0, lineHeight: 1.45 }}>
+                  <div
+                    style={{
+                      color: 'var(--fg)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {moveNote.title}
+                  </div>
+                  <div style={{ color: 'var(--fg-2)', fontSize: 11 }}>{moveNote.detail}</div>
+                </div>
+                {moveNote.undo ? (
+                  <button
+                    type="button"
+                    onClick={handleUndoMove}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--go)',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: '2px 6px',
+                      flexShrink: 0,
+                    }}
+                  >
+                    Undo
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </>
       )}

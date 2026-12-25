@@ -31,7 +31,7 @@ around if you disagree, and hit **Add to Calendar**.
 | Layer            | Choice                                                          |
 | ---------------- | --------------------------------------------------------------- |
 | Framework        | Next.js 15 (App Router), React 18 — JavaScript, no TypeScript   |
-| AI               | Google Gemini (`gemini-3-flash-preview`) via REST, server-side  |
+| AI               | Google Gemini (`gemini-3.6-flash`) via REST, server-side        |
 | Calendar         | Google Calendar API v3 via `gapi` + Google Identity Services    |
 | Database         | MongoDB (todos, energy windows, preferences, dismissals)        |
 | Drag & drop      | `@dnd-kit/core` + `@dnd-kit/sortable`                           |
@@ -164,9 +164,12 @@ Features on this screen:
 
 - **AI summary card** explains what the model did ("Slotted your tasks into the
   gaps between today's events"), with correct pluralization and a zero-task case.
-- **Drag-to-refine** — you can drag the *new* blocks to reorder them; locked
-  existing calendar events stay pinned and aren't draggable. The order you see
-  is the order events get inserted.
+- **Drag-to-refine** — drag a *new* block to another place in the day and it
+  takes the time that goes with that place: right after the row it was dropped
+  under (`lib/replan.js`). New blocks it lands on are pushed later; if it
+  doesn't fit before the next calendar event it goes to the next free slot.
+  Locked calendar events stay pinned and aren't draggable. The list always
+  stays in time order, a note shows the new time, and **Undo** puts it back.
 - **Regenerate** — the sparkles button in the header re-runs the whole plan
   (handy if you don't like the first proposal).
 - **Add to Calendar** writes every new block to your **primary** calendar as a
@@ -270,6 +273,13 @@ The intelligence lives in three server-side files: `services/ai-prompt.js`
   hung request can't hang the route.
 - The **API key never ships to the client** — the browser only ever calls
   `/api/schedule`; only the Next.js server talks to Google.
+- `/api/schedule` is **rate limited** (`lib/rateLimit.js`), because every call
+  costs money and the URL is public: 6 a minute and 60 a day per device, three
+  times that per network address, and 1,500 a day for the whole app. Over the
+  limit it answers `429` with a `Retry-After` header. Counters live in the
+  `rate_limits` Mongo collection and expire on their own. The numbers can be
+  changed with `SCHEDULE_LIMIT_PER_MINUTE`, `SCHEDULE_LIMIT_PER_DAY` and
+  `SCHEDULE_DAILY_CAP`; the model with `GEMINI_MODEL`.
 
 ---
 

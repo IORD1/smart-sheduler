@@ -68,7 +68,9 @@ export default function DraggableList({ items, getId, onReorder, renderItem, dis
     const newIndex = ids.indexOf(String(over.id));
     if (oldIndex === -1 || newIndex === -1) return;
     const next = arrayMove(ids, oldIndex, newIndex);
-    onReorder(next);
+    // Second argument says which row moved, for lists where position has a
+    // meaning of its own (the preview list is in time order).
+    onReorder(next, { id: String(active.id), from: oldIndex, to: newIndex });
   };
 
   return (

@@ -16,7 +16,8 @@
 - Calls Gemini server-side via `/api/schedule` (key never ships to the client)
 - Fits drafts around existing calendar events + your energy windows
 - AI summary card explains what was placed
-- Drag-to-reorder NEW blocks; locked existing events stay pinned
+- Drag a NEW block to another place in the day to change its time (with Undo); locked existing events stay pinned
+- `/api/schedule` is rate limited per device, per network address and app-wide
 - "Add to Calendar" writes new events to your primary calendar
 - Partial-failure handling: shows which rows failed + retry button
 - Regenerate via the sparkles button
@@ -63,7 +64,7 @@
 ## Architecture
 - Next.js 15 App Router (JS, no TypeScript)
 - MongoDB for todos, energy windows, preferences, dismissed suggestions
-- Server-side Gemini calls (model: configurable in `services/gemini.js`)
+- Server-side Gemini calls (`gemini-3.6-flash`; change with the `GEMINI_MODEL` env var)
 - `userId` from a localStorage UUID, sent as `x-user-id` header on every API call
 - Module-singleton + `useSyncExternalStore` for shared client state (auth)
 - Vanilla CSS with design tokens (`styles/tokens.css`); no Tailwind

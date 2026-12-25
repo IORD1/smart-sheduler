@@ -3,9 +3,11 @@ import { CATEGORY_KEYS } from '../lib/categories';
 import { clockToMin, minToShort } from '../lib/time';
 import { buildPrompt, todoRef, SCHEMA_HINT_RETRY } from './ai-prompt';
 
-// Preview models can be retired at short notice; GEMINI_MODEL lets a deployment
-// switch without a code change.
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
+// A stable (generally available) model, so it isn't withdrawn at short notice
+// the way preview models are. It is the replacement Google lists for
+// gemini-3-flash-preview, which this used before. GEMINI_MODEL lets a
+// deployment pick another one without a code change.
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 const GEMINI_API_VERSION = 'v1beta';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/${GEMINI_API_VERSION}/models/${GEMINI_MODEL}:generateContent`;
 
