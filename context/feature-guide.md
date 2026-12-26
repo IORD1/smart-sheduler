@@ -226,8 +226,9 @@ A single hub for personalization and account control:
 - **Highlight colour** — green / blue / pink / orange. This is the one colour
   in the app, and it only marks special items: AI actions and tasks the AI has
   just planned. (Stored as `accent`: lime / sky / rose / amber.) Theme and
-  highlight are applied *before first paint* via an inline bootstrap script in
-  the document head, so there's no flash of the wrong theme on reload.
+  highlight are applied *before first paint* via an inline bootstrap script at
+  the start of the document body, so there's no flash of the wrong theme on
+  reload.
 - **Calendar selection (multi-calendar)** — a switch for every Google Calendar
   on the account. The primary calendar is always included and locked on;
   secondaries are opt-in. Selected calendars feed both the Schedule screen and
@@ -371,9 +372,11 @@ validates every window's shape, `/api/todos` POST rejects an empty task.
   Astryx theme's CSS variables (`--color-*`, `--spacing-*`, `--radius-*`).
   `styles/app.css` holds only what Astryx has no component for (the phone
   frame, screen layout, the timeline) and never hard-codes a colour.
-- **No-flash theming** — an inline `<head>` script reads the saved theme and
-  highlight from `localStorage` and sets them on `<html>` before the first
-  paint; the shared `AppearanceProvider` (`hooks/useTheme.js`) then keeps the
+- **No-flash theming** — an inline script at the start of `<body>` reads the
+  saved theme and highlight from `localStorage` and sets them on `<html>`
+  before the first paint (it is not in `<head>`: hosts such as Netlify add
+  their own markup there, which breaks hydration of anything React renders in
+  it); the shared `AppearanceProvider` (`hooks/useTheme.js`) then keeps the
   Astryx `<Theme>` and the Settings screen in step and writes every change
   through to storage and `/api/preferences`.
 - **PWA** — installable on Android and desktop via Chrome's Install prompt, with
