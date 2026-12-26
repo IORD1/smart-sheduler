@@ -25,7 +25,7 @@ function GoogleMark(props) {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { signIn, ready, token } = useGoogleAuth();
+  const { signIn, ready, token, error: googleProblem } = useGoogleAuth();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,6 +44,8 @@ export default function LoginPage() {
     } catch (err) {
       if (err?.type === 'popup_closed') {
         // The user closed the Google window — not an error worth reporting.
+      } else if (err?.googleUnavailable) {
+        // Google can't be used at all; the banner for that is already showing.
       } else if (err?.type === 'popup_failed_to_open') {
         setError('Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.');
       } else if (err?.error === 'access_denied') {
@@ -81,9 +83,9 @@ export default function LoginPage() {
 
         <VStack gap={4}>
           <HStack gap={1.5} wrap="wrap">
-            <Token size="sm" label="Gemini AI" icon={<Icon icon={Sparkles} />} />
-            <Token size="sm" label="Google Calendar" icon={<Icon icon="calendar" />} />
-            <Token size="sm" label="Energy-aware" icon={<Icon icon={Zap} />} />
+            <Token size="sm" label="Gemini AI" icon={<Icon icon={Sparkles} size="xsm" />} />
+            <Token size="sm" label="Google Calendar" icon={<Icon icon="calendar" size="xsm" />} />
+            <Token size="sm" label="Energy-aware" icon={<Icon icon={Zap} size="xsm" />} />
           </HStack>
 
           <Button
@@ -96,7 +98,15 @@ export default function LoginPage() {
             isDisabled={busy}
           />
 
-          {error ? <Banner status="error" title={error} /> : null}
+          {error ? (
+            <Banner status="error" title={error} />
+          ) : googleProblem ? (
+            <Banner
+              status="error"
+              title={googleProblem.title}
+              description={googleProblem.detail}
+            />
+          ) : null}
 
           <Text as="p" type="supporting" justify="center">
             We only ask for calendar access. Tasks sync to your account so you can pick up where you left off.

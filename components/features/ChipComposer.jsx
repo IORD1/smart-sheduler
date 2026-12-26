@@ -42,13 +42,13 @@ export default function ChipComposer({
         <div className="ss-parsed">
           {parsed.task ? <Text weight="medium">{parsed.task}</Text> : null}
           {parsed.duration != null ? (
-            <Token size="sm" label={formatDuration(parsed.duration)} icon={<Icon icon="clock" />} />
+            <Token size="sm" label={formatDuration(parsed.duration)} icon={<Icon icon="clock" size="xsm" />} />
           ) : null}
           {parsed.category ? (
             <Token size="sm" label={CATEGORIES[parsed.category].label} />
           ) : null}
           {parsed.priority ? (
-            <Token size="sm" color="red" label="Priority" icon={<Icon icon={Flag} />} />
+            <Token size="sm" color="red" label="Priority" icon={<Icon icon={Flag} size="xsm" />} />
           ) : null}
           {hasMetaOnly ? <Text type="supporting">Add a task name</Text> : null}
         </div>

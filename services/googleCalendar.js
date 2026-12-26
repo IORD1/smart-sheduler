@@ -74,9 +74,46 @@ if (typeof window !== 'undefined') {
 function gapi() { return typeof window !== 'undefined' ? window.gapi : undefined; }
 function google() { return typeof window !== 'undefined' ? window.google : undefined; }
 
-let cachedSnapshot = { ready: false, token, expiresIn, email };
+// Why Google can't be used on this page ({ title, detail }), or null when it
+// can: the site has no Google keys, or Google's scripts wouldn't start.
+let unavailable = null;
+
+const NOT_SET_UP = {
+  title: 'Google sign-in isn’t set up',
+  detail:
+    'This site has no Google keys. Add NEXT_PUBLIC_GOOGLE_CLIENT_ID and NEXT_PUBLIC_GOOGLE_API_KEY to its environment (.env.local when running locally), then reload.',
+};
+const UNREACHABLE = {
+  title: 'Couldn’t connect to Google',
+  detail: 'Check your connection, then try again.',
+};
+
+function setUnavailable(reason, cause) {
+  const changed = unavailable !== reason;
+  unavailable = reason;
+  if (changed) {
+    // A warning, not an error: the sign-in screen shows this to the user.
+    if (reason) console.warn(`[google] ${reason.title}.`, cause || reason.detail);
+    notify();
+  }
+}
+
+// The error init() and signIn() reject with while Google can't be used.
+function unavailableError(reason, cause) {
+  const err = new Error(`${reason.title}. ${reason.detail}`, cause ? { cause } : undefined);
+  err.googleUnavailable = true;
+  return err;
+}
+
+let cachedSnapshot = { ready: false, token, expiresIn, email, error: null };
 function refresh() {
-  cachedSnapshot = { ready: gapiInited && gisInited, token, expiresIn, email };
+  // When Google can't be used there is nothing left to wait for, so the
+  // screens settle as "signed out" and the sign-in screen says why, instead
+  // of every screen showing its loading state for ever. A token saved on an
+  // earlier visit stays in storage; it just can't be used on this page.
+  cachedSnapshot = unavailable
+    ? { ready: true, token: null, expiresIn: null, email: null, error: unavailable }
+    : { ready: gapiInited && gisInited, token, expiresIn, email, error: null };
 }
 function notify() {
   refresh();
@@ -118,9 +155,16 @@ function waitForScripts(timeoutMs = 8000) {
 export function init() {
   if (typeof window === 'undefined') return Promise.resolve();
   if (initPromise) return initPromise;
+  // Without the keys Google's own setup calls fail with an unreadable error,
+  // so don't make them.
+  if (!CLIENT_ID || !API_KEY) {
+    setUnavailable(NOT_SET_UP);
+    return Promise.reject(unavailableError(NOT_SET_UP));
+  }
   initPromise = waitForScripts()
     .then(() => Promise.all([initGapi(), initGis()]))
     .then(() => {
+      unavailable = null;
       // Re-check freshness on init in case a long offline period elapsed.
       if (token && expiresAt && Date.now() >= expiresAt) {
         clearToken();
@@ -130,8 +174,10 @@ export function init() {
       notify();
     })
     .catch((err) => {
+      // Cleared so the next call (a tap on "Continue with Google") tries again.
       initPromise = null;
-      throw err;
+      setUnavailable(UNREACHABLE, err);
+      throw unavailableError(UNREACHABLE, err);
     });
   return initPromise;
 }
