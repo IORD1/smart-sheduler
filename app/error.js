@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect } from 'react';
-import Link from 'next/link';
+import { RotateCcw } from 'lucide-react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Icon } from '@astryxdesign/core/Icon';
+import { VStack } from '@astryxdesign/core/VStack';
 import PhoneFrame from '../components/ui/PhoneFrame';
 import AppHeader from '../components/ui/AppHeader';
 import Greeting from '../components/ui/Greeting';
-import Button from '../components/ui/Button';
-import Icon from '../components/ui/Icon';
 
 // App Router auto-detects this as the global error boundary. It must be a
 // client component and accepts `error` plus a `reset` function that clears
@@ -22,54 +24,22 @@ export default function Error({ error, reset }) {
 
   return (
     <PhoneFrame>
-      <AppHeader
-        left={<span style={{ width: 28 }} />}
-        center={<Greeting day="ERROR" date="Something broke" />}
-        right={<span style={{ width: 28 }} />}
-      />
-      <div
-        style={{
-          flex: 1,
-          padding: '24px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
-          overflowY: 'auto',
-        }}
-        className="ss-scroll"
-      >
-        <div
-          role="alert"
-          className="ss-card"
-          style={{
-            padding: '12px 14px',
-            borderRadius: 12,
-            background: 'var(--surface-1)',
-            border: '1px solid var(--hairline)',
-            color: 'var(--fg-1)',
-            fontSize: 12,
-            fontFamily: 'var(--font-mono)',
-            lineHeight: 1.5,
-            wordBreak: 'break-word',
-          }}
-        >
-          {message}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Button
-            variant="go"
-            onClick={() => reset()}
-            style={{ width: '100%', padding: 14 }}
-          >
-            <Icon name="repeat" size={16} stroke={2} />
-            Try again
-          </Button>
-          <Link href="/" style={{ textDecoration: 'none' }}>
-            <Button variant="ghost" style={{ width: '100%', padding: 14 }}>
-              Go home
-            </Button>
-          </Link>
-        </div>
+      <AppHeader center={<Greeting day="Error" date="Something broke" />} />
+      <div className="ss-scroll">
+        <VStack gap={4}>
+          <Banner status="error" title="Something went wrong" description={message} />
+          <VStack gap={2}>
+            <Button
+              variant="primary"
+              size="lg"
+              width="100%"
+              label="Try again"
+              icon={<Icon icon={RotateCcw} />}
+              onClick={() => reset()}
+            />
+            <Button size="lg" width="100%" label="Go home" href="/" />
+          </VStack>
+        </VStack>
       </div>
     </PhoneFrame>
   );

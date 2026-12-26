@@ -1,13 +1,6 @@
 import Script from 'next/script';
-import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
-import 'react-loading-skeleton/dist/skeleton.css';
-
-// Self-hosted by Next at build time. (The stylesheet used to pull these in
-// with an @import placed after other rules, which browsers ignore — the fonts
-// never loaded and the app fell back to the system font.)
-const geistSans = Geist({ subsets: ['latin'], variable: '--font-geist-sans', display: 'swap' });
-const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap' });
+import { Providers } from './providers';
 
 export const metadata = {
   title: 'Smart Scheduler',
@@ -28,16 +21,18 @@ export const metadata = {
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
-  // Lets the page use the safe-area insets (see .ss-phone in tokens.css).
+  // Lets the page use the safe-area insets (see .ss-phone in styles/app.css).
   viewportFit: 'cover',
-  themeColor: '#09090C',
+  // Page colour of the dark theme; hooks/useTheme.js swaps it for light.
+  themeColor: '#1b1b1b',
 };
 
 // Registers the service worker so Chrome offers the Install prompt.
 const swBootstrap = `if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}`;
 
-// Runs before first paint — applies theme + accent from localStorage so there's no flash.
-// Only the two data attributes are set; the colours themselves live in styles/tokens.css.
+// Runs before first paint — applies the saved theme + highlight colour from
+// localStorage so there's no flash. Only the two data attributes are set; the
+// colours themselves come from the Astryx theme and styles/app.css.
 const themeBootstrap = `(function(){try{
 var t=localStorage.getItem('smart_sheduler_theme');
 var a=localStorage.getItem('smart_sheduler_accent');
@@ -47,11 +42,13 @@ document.documentElement.dataset.accent=['lime','sky','rose','amber'].indexOf(a)
 
 export default function RootLayout({ children }) {
   return (
+    // data-astryx-theme lets the theme's colours reach <html> and <body>
+    // before the app has started; <Theme> keeps it in step afterwards.
     <html
       lang="en"
       data-theme="dark"
       data-accent="lime"
-      className={`${geistSans.variable} ${geistMono.variable}`}
+      data-astryx-theme="neutral"
       suppressHydrationWarning
     >
       <head>
@@ -61,7 +58,7 @@ export default function RootLayout({ children }) {
         <Script src="https://apis.google.com/js/api.js" strategy="afterInteractive" />
         <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
         <Script id="sw-register" strategy="afterInteractive">{swBootstrap}</Script>
-        {children}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

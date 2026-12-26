@@ -1,46 +1,47 @@
-import Icon from '../ui/Icon';
-import Chip from '../ui/Chip';
-import { CATEGORIES } from '../../lib/categories';
-import { tToMin, minToT, durMin, formatDuration } from '../../lib/time';
+'use client';
 
-export default function EventRow({ ev, onClick }) {
-  const cat = CATEGORIES[ev.category];
+import { Pin } from 'lucide-react';
+import { Card } from '@astryxdesign/core/Card';
+import { Item } from '@astryxdesign/core/Item';
+import { Icon } from '@astryxdesign/core/Icon';
+import { CATEGORIES } from '../../lib/categories';
+import { tToMin, minToT, minToShort, durMin, formatDuration } from '../../lib/time';
+import { PriorityMark, NewBadge } from '../ui/Marks';
+
+// One block of the day. `isCompact` is the shorter line used beside the rail
+// in the hybrid view.
+export default function EventRow({ ev, onClick, isCompact = false }) {
   const clickable = typeof onClick === 'function';
-  const handleKeyDown = clickable
-    ? (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick(ev);
-        }
-      }
-    : undefined;
+  const detail = isCompact
+    ? [
+        CATEGORIES[ev.category] ? `#${ev.category}` : null,
+        `${minToShort(tToMin(ev.start))}–${minToShort(tToMin(ev.end))}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : `${minToT(tToMin(ev.start))} – ${minToT(tToMin(ev.end))} · ${formatDuration(durMin(ev.start, ev.end))}`;
   return (
-    <div
-      className="ss-row"
-      role={clickable ? 'button' : undefined}
-      tabIndex={clickable ? 0 : undefined}
-      onClick={clickable ? () => onClick(ev) : undefined}
-      onKeyDown={handleKeyDown}
-      style={clickable ? { cursor: 'pointer' } : undefined}
-    >
-      <span
-        className="row-cat"
-        style={{ background: cat ? cat.color : 'var(--surface-3)' }}
-      />
-      <div className="row-body">
-        <div className="row-title">
-          {ev.priority ? <span style={{ color: 'var(--prio)' }}>! </span> : null}
-          {ev.title}
-        </div>
-        <div className="row-meta">
-          <span>
-            {minToT(tToMin(ev.start))} – {minToT(tToMin(ev.end))}
+    <Card padding={1}>
+      <Item
+        density="compact"
+        onClick={clickable ? () => onClick(ev) : undefined}
+        label={
+          <span className="ss-row-title">
+            {ev.priority ? <PriorityMark /> : null}
+            <span className="ss-truncate">{ev.title}</span>
           </span>
-          <span>· {formatDuration(durMin(ev.start, ev.end))}</span>
-        </div>
-      </div>
-      {ev.locked ? <Icon name="pin" size={13} color="var(--fg-3)" /> : null}
-      {ev.new ? <Chip kind="go">NEW</Chip> : null}
-    </div>
+        }
+        description={detail}
+        endContent={
+          ev.new ? (
+            <NewBadge />
+          ) : ev.locked ? (
+            <Icon icon={Pin} size="sm" color="secondary" label="Fixed" />
+          ) : clickable ? (
+            <Icon icon="externalLink" size="sm" color="secondary" />
+          ) : undefined
+        }
+      />
+    </Card>
   );
 }

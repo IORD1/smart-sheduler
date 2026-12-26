@@ -1,28 +1,9 @@
 import { Fragment } from 'react';
 import EventRow from './EventRow';
+import GapRow from './GapRow';
 import ScheduleEmpty from './ScheduleEmpty';
-import { tToMin, formatDuration } from '../../lib/time';
+import { tToMin } from '../../lib/time';
 import { computeScheduleGaps } from '../../lib/scheduleGaps';
-
-function GapRow({ durMin }) {
-  return (
-    <div
-      style={{
-        border: '1px dashed var(--hairline-strong)',
-        borderRadius: 10,
-        padding: '8px 12px',
-        textAlign: 'center',
-        fontSize: 10,
-        color: 'var(--fg-2)',
-        fontFamily: 'var(--font-mono)',
-        letterSpacing: '0.04em',
-        textTransform: 'uppercase',
-      }}
-    >
-      free · {formatDuration(durMin)}
-    </div>
-  );
-}
 
 export default function ScheduleListView({ events = [], onEventClick }) {
   if (events.length === 0) return <ScheduleEmpty />;
@@ -36,8 +17,8 @@ export default function ScheduleListView({ events = [], onEventClick }) {
   );
 
   return (
-    <div className="ss-scroll" style={{ flex: 1, padding: '0 16px', minHeight: 0 }}>
-      <div className="ss-stack ss-stack-tight">
+    <div className="ss-scroll">
+      <div className="ss-stack">
         {sorted.map((ev, i) => {
           const gap = gapByIndex.get(i);
           return (

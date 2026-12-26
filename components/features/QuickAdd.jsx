@@ -1,5 +1,8 @@
 'use client';
 
+import { Plus } from 'lucide-react';
+import { Button } from '@astryxdesign/core/Button';
+import { Icon } from '@astryxdesign/core/Icon';
 import { parseTodo } from '../../lib/parseTodo';
 
 const TEMPLATES = [
@@ -20,36 +23,15 @@ export default function QuickAdd({ onPick, onAdd }) {
     }
   };
   return (
-    <div
-      className="ss-scroll"
-      style={{
-        padding: '0 16px 12px',
-        display: 'flex',
-        gap: 6,
-        overflowX: 'auto',
-        flexShrink: 0,
-      }}
-    >
+    <div className="ss-quickadd">
       {TEMPLATES.map((t) => (
-        <button
+        <Button
           key={t.label}
-          type="button"
+          label={t.label}
+          size="sm"
+          icon={<Icon icon={Plus} />}
           onClick={() => handleClick(t.text)}
-          style={{
-            background: 'var(--surface-1)',
-            border: '1px solid var(--hairline)',
-            color: 'var(--fg-1)',
-            padding: '7px 12px',
-            borderRadius: '999px',
-            fontSize: '12px',
-            fontFamily: 'inherit',
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-            flexShrink: 0,
-          }}
-        >
-          + {t.label}
-        </button>
+        />
       ))}
     </div>
   );

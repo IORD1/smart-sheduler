@@ -1,13 +1,17 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Layers, List, Sparkles, User } from 'lucide-react';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Icon } from '@astryxdesign/core/Icon';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Card } from '@astryxdesign/core/Card';
+import { Text } from '@astryxdesign/core/Text';
 import PhoneFrame from '../../components/ui/PhoneFrame';
 import AppHeader from '../../components/ui/AppHeader';
 import Greeting from '../../components/ui/Greeting';
-import Segment from '../../components/ui/Segment';
-import Icon from '../../components/ui/Icon';
+import NavTabs from '../../components/ui/NavTabs';
 import ScheduleListView from '../../components/features/ScheduleListView';
 import ScheduleTimelineView from '../../components/features/ScheduleTimelineView';
 import ScheduleHybridView from '../../components/features/ScheduleHybridView';
@@ -18,9 +22,9 @@ import { splitCalendarEvents } from '../../lib/calendarEvents';
 import { apiFetch } from '../../lib/userId';
 
 const VIEW_OPTIONS = [
-  { v: 'list', i: 'list' },
-  { v: 'timeline', i: 'clock' },
-  { v: 'hybrid', i: 'layers' },
+  { v: 'list', label: 'List', icon: List },
+  { v: 'timeline', label: 'Timeline', icon: 'clock' },
+  { v: 'hybrid', label: 'Hybrid', icon: Layers },
 ];
 
 const VIEW_INDEX = { list: 0, timeline: 1, hybrid: 2 };
@@ -185,11 +189,7 @@ export default function SchedulePage() {
   return (
     <PhoneFrame>
       <AppHeader
-        left={
-          <Link href="/settings" className="ss-iconbtn" aria-label="Settings">
-            <Icon name="user" size={16} />
-          </Link>
-        }
+        left={<IconButton label="Settings" icon={<Icon icon={User} />} href="/settings" />}
         center={
           <Greeting
             day={todayLabels?.day || 'TODAY'}
@@ -197,174 +197,59 @@ export default function SchedulePage() {
           />
         }
         right={
-          <Link href="/preview" className="ss-iconbtn" aria-label="AI preview">
-            <Icon name="sparkles" size={16} color="var(--go)" />
-          </Link>
+          <IconButton
+            label="AI preview"
+            icon={<Icon icon={Sparkles} className="ss-hl-icon" />}
+            href="/preview"
+          />
         }
       />
-      <Segment
-        value="schedule"
-        onChange={(v) => {
-          if (v === 'tasks') router.push('/tasks');
-        }}
-        options={[
-          { value: 'schedule', label: 'Schedule', icon: 'calendar' },
-          { value: 'tasks', label: 'Tasks', icon: 'list' },
-        ]}
-      />
-      <div
-        style={{
-          padding: '0 20px 8px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <div style={{ display: 'flex', gap: 4 }}>
+      <NavTabs current="schedule" />
+      <div className="ss-toolbar">
+        {/* Tap to jump; swiping the views sideways moves it too. */}
+        <SegmentedControl value={view} onChange={jumpTo} label="Schedule view" size="sm">
           {VIEW_OPTIONS.map((o) => (
-            <button
+            <SegmentedControlItem
               key={o.v}
-              type="button"
-              onClick={() => jumpTo(o.v)}
-              style={{
-                background: view === o.v ? 'var(--surface-2)' : 'transparent',
-                border:
-                  '1px solid ' + (view === o.v ? 'var(--hairline-strong)' : 'transparent'),
-                color: view === o.v ? 'var(--fg)' : 'var(--fg-2)',
-                padding: '5px 10px',
-                borderRadius: 8,
-                fontSize: 11,
-                fontFamily: 'inherit',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                textTransform: 'uppercase',
-                letterSpacing: '0.04em',
-              }}
-            >
-              <Icon name={o.i} size={11} /> {o.v}
-            </button>
+              value={o.v}
+              label={o.label}
+              icon={<Icon icon={o.icon} size="sm" />}
+            />
           ))}
-        </div>
-        <span
-          style={{
-            fontSize: 11,
-            color: 'var(--fg-3)',
-            fontFamily: 'var(--font-mono)',
-          }}
-        >
+        </SegmentedControl>
+        <Text type="supporting" hasTabularNumbers>
           {events.length} {events.length === 1 ? 'block' : 'blocks'}
-        </span>
+        </Text>
       </div>
       {allDayEvents.length > 0 ? (
-        <div style={{ padding: '0 20px 8px' }}>
-          <div
-            style={{
-              background: 'var(--surface-1)',
-              border: '1px solid var(--hairline)',
-              borderRadius: 10,
-              padding: '8px 10px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              flexWrap: 'wrap',
-            }}
-          >
-            <span
-              style={{
-                fontSize: 9,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase',
-                color: 'var(--fg-2)',
-                fontFamily: 'var(--font-mono)',
-                flexShrink: 0,
-              }}
-            >
-              All day
-            </span>
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 6,
-                fontSize: 11,
-                color: 'var(--fg-1)',
-                minWidth: 0,
-              }}
-            >
-              {allDayEvents.map((ev, i) => (
-                <span
-                  key={ev.id}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    minWidth: 0,
-                  }}
-                >
-                  {i > 0 ? (
-                    <span style={{ color: 'var(--fg-3)' }}>·</span>
-                  ) : null}
-                  <span
-                    style={{
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      maxWidth: 140,
-                    }}
-                    title={ev.title}
-                  >
+        <div className="ss-bar">
+          <Card padding={2} variant="muted">
+            <div className="ss-allday">
+              <Text type="supporting" weight="semibold" className="ss-eyebrow">
+                All day
+              </Text>
+              <div className="ss-allday-list">
+                {allDayEvents.map((ev) => (
+                  <Text key={ev.id} type="supporting" color="primary" hasTruncateTooltip>
                     {ev.title}
-                  </span>
-                </span>
-              ))}
+                  </Text>
+                ))}
+              </div>
             </div>
-          </div>
+          </Card>
         </div>
       ) : null}
       {loading ? (
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            padding: '0 16px',
-            overflowY: 'auto',
-          }}
-        >
+        <div className="ss-scroll">
           <SkelStack component={RowSkel} count={5} />
         </div>
       ) : (
-        <div
-          ref={carouselRef}
-          style={{
-            flex: 1,
-            minHeight: 0,
-            display: 'flex',
-            overflowX: 'auto',
-            overflowY: 'hidden',
-            scrollSnapType: 'x mandatory',
-            WebkitOverflowScrolling: 'touch',
-            scrollbarWidth: 'none',
-          }}
-          className="ss-carousel"
-        >
-          <style jsx>{`
-            .ss-carousel::-webkit-scrollbar {
-              display: none;
-            }
-          `}</style>
+        <div ref={carouselRef} className="ss-carousel">
           <div
             ref={(el) => {
               slideRefs.current[0] = el;
             }}
-            style={{
-              flex: '0 0 100%',
-              scrollSnapAlign: 'start',
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            className="ss-slide"
           >
             <ScheduleListView events={events} onEventClick={handleEventClick} />
           </div>
@@ -372,13 +257,7 @@ export default function SchedulePage() {
             ref={(el) => {
               slideRefs.current[1] = el;
             }}
-            style={{
-              flex: '0 0 100%',
-              scrollSnapAlign: 'start',
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            className="ss-slide"
           >
             <ScheduleTimelineView events={events} onEventClick={handleEventClick} />
           </div>
@@ -386,13 +265,7 @@ export default function SchedulePage() {
             ref={(el) => {
               slideRefs.current[2] = el;
             }}
-            style={{
-              flex: '0 0 100%',
-              scrollSnapAlign: 'start',
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            className="ss-slide"
           >
             <ScheduleHybridView events={events} onEventClick={handleEventClick} />
           </div>

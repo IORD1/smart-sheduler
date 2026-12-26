@@ -1,31 +1,47 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Moon, Sparkles, Sun, Zap } from 'lucide-react';
+import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Card } from '@astryxdesign/core/Card';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { Switch } from '@astryxdesign/core/Switch';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 import PhoneFrame from '../../components/ui/PhoneFrame';
 import AppHeader from '../../components/ui/AppHeader';
 import Greeting from '../../components/ui/Greeting';
-import Icon from '../../components/ui/Icon';
-import Segment from '../../components/ui/Segment';
-import Button from '../../components/ui/Button';
+import Note from '../../components/ui/Note';
 import { RowSkel, SkelStack } from '../../components/ui/Skeletons';
-import { useTheme } from '../../hooks/useTheme';
+import { useTheme, ACCENT_HUES } from '../../hooks/useTheme';
 import { useGoogleAuth } from '../../hooks/useGoogleAuth';
 import { listCalendars } from '../../services/googleCalendar';
 import { apiFetch } from '../../lib/userId';
 
 const THEME_OPTIONS = [
-  { value: 'dark', label: 'Dark', icon: 'moon' },
-  { value: 'light', label: 'Light', icon: 'sun' },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'light', label: 'Light', icon: Sun },
 ];
 
+// The stored names are from before the redesign; each one is now an Astryx hue.
 const ACCENT_OPTIONS = [
-  { value: 'lime', label: 'Lime' },
-  { value: 'sky', label: 'Sky' },
-  { value: 'rose', label: 'Rose' },
-  { value: 'amber', label: 'Amber' },
+  { value: 'lime', label: 'Green' },
+  { value: 'sky', label: 'Blue' },
+  { value: 'rose', label: 'Pink' },
+  { value: 'amber', label: 'Orange' },
 ];
+
+function GroupLabel({ children }) {
+  return (
+    <Text as="h2" type="supporting" weight="semibold" className="ss-eyebrow">
+      {children}
+    </Text>
+  );
+}
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -104,286 +120,144 @@ export default function SettingsPage() {
   return (
     <PhoneFrame>
       <AppHeader
-        left={
-          <Link href="/schedule" className="ss-iconbtn" aria-label="Back">
-            <Icon name="arrowL" size={16} />
-          </Link>
-        }
-        center={<Greeting day="SETTINGS" date="Personalize your scheduler" />}
+        left={<IconButton label="Back" icon={<Icon icon="chevronLeft" />} href="/schedule" />}
+        center={<Greeting day="Settings" date="Personalize your scheduler" />}
       />
 
-      <div
-        className="ss-scroll"
-        style={{ flex: 1, padding: '0 16px 18px', minHeight: 0 }}
-      >
-        <div className="ss-stack ss-stack-loose">
-          {/* Theme card */}
-          <div className="ss-card">
-            <div
-              style={{
-                fontSize: 11,
-                color: 'var(--fg-3)',
-                fontFamily: 'var(--font-mono)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginBottom: 10,
-              }}
-            >
-              Theme
-            </div>
-            <div style={{ marginBottom: 14 }}>
-              <Segment
-                value={theme}
-                onChange={setTheme}
-                options={THEME_OPTIONS}
-                style={{ margin: 0 }}
-              />
-            </div>
-            <div
-              style={{
-                fontSize: 11,
-                color: 'var(--fg-3)',
-                fontFamily: 'var(--font-mono)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginBottom: 10,
-              }}
-            >
-              Accent
-            </div>
-            <Segment
-              value={accent}
-              onChange={setAccent}
-              options={ACCENT_OPTIONS}
-              style={{ margin: 0 }}
-            />
-          </div>
+      <div className="ss-scroll">
+        <VStack gap={3}>
+          {/* Appearance */}
+          <Card padding={3}>
+            <VStack gap={3}>
+              <VStack gap={2}>
+                <GroupLabel>Theme</GroupLabel>
+                <SegmentedControl value={theme} onChange={setTheme} label="Theme" layout="fill">
+                  {THEME_OPTIONS.map((o) => (
+                    <SegmentedControlItem
+                      key={o.value}
+                      value={o.value}
+                      label={o.label}
+                      icon={<Icon icon={o.icon} />}
+                    />
+                  ))}
+                </SegmentedControl>
+              </VStack>
+              <VStack gap={2}>
+                <GroupLabel>Highlight colour</GroupLabel>
+                <SegmentedControl
+                  value={accent}
+                  onChange={setAccent}
+                  label="Highlight colour"
+                  layout="fill"
+                >
+                  {ACCENT_OPTIONS.map((o) => (
+                    // Four names don't fit side by side on a phone, so each
+                    // choice shows its colour and keeps the name for screen readers.
+                    <SegmentedControlItem
+                      key={o.value}
+                      value={o.value}
+                      label={o.label}
+                      isLabelHidden
+                      icon={<span className="ss-swatch" data-hue={ACCENT_HUES[o.value]} />}
+                    />
+                  ))}
+                </SegmentedControl>
+                <Text type="supporting">
+                  The app is black, white and grey. This one colour marks AI actions and newly
+                  planned tasks.
+                </Text>
+              </VStack>
+            </VStack>
+          </Card>
 
           {/* More */}
-          <div className="ss-card">
-            <div
-              style={{
-                fontSize: 11,
-                color: 'var(--fg-3)',
-                fontFamily: 'var(--font-mono)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginBottom: 10,
-              }}
-            >
-              More
-            </div>
-            <div className="ss-stack ss-stack-tight">
-              <Link
-                href="/energy"
-                className="ss-row"
-                style={{ textDecoration: 'none', color: 'inherit' }}
-              >
-                <Icon name="bolt" size={16} color="var(--fg-2)" />
-                <div className="row-body">
-                  <div className="row-title">Energy Map</div>
-                  <div className="row-meta">
-                    <span>When you do your best work</span>
-                  </div>
-                </div>
-                <Icon name="arrow" size={14} color="var(--fg-3)" />
-              </Link>
-              <Link
-                href="/suggestions"
-                className="ss-row"
-                style={{ textDecoration: 'none', color: 'inherit' }}
-              >
-                <Icon name="sparkles" size={16} color="var(--fg-2)" />
-                <div className="row-body">
-                  <div className="row-title">Smart Suggestions</div>
-                  <div className="row-meta">
-                    <span>AI ideas for your day</span>
-                  </div>
-                </div>
-                <Icon name="arrow" size={14} color="var(--fg-3)" />
-              </Link>
-            </div>
-          </div>
+          <Card padding={3}>
+            <VStack gap={1}>
+              <GroupLabel>More</GroupLabel>
+              <List hasDividers edge="outset">
+                <ListItem
+                  href="/energy"
+                  label="Energy Map"
+                  description="When you do your best work"
+                  startContent={<Icon icon={Zap} color="secondary" />}
+                  endContent={<Icon icon="chevronRight" color="secondary" />}
+                />
+                <ListItem
+                  href="/suggestions"
+                  label="Smart Suggestions"
+                  description="AI ideas for your day"
+                  startContent={<Icon icon={Sparkles} color="secondary" />}
+                  endContent={<Icon icon="chevronRight" color="secondary" />}
+                />
+              </List>
+            </VStack>
+          </Card>
 
           {/* Calendars */}
           {ready && token ? (
-            <div className="ss-card">
-              <div
-                style={{
-                  fontSize: 11,
-                  color: 'var(--fg-3)',
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
-                  marginBottom: 4,
-                }}
-              >
-                Calendars
-              </div>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: 'var(--fg-2)',
-                  lineHeight: 1.45,
-                  marginBottom: 10,
-                }}
-              >
-                Pick which calendars feed into your schedule and the AI plan.
-              </div>
-              {calendars === null ? (
-                <SkelStack component={RowSkel} count={3} />
-              ) : calendars.length === 0 ? (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: 'var(--fg-3)',
-                    padding: '8px 4px',
-                  }}
-                >
-                  {calError || 'No calendars found.'}
-                </div>
-              ) : (
-                <div className="ss-stack ss-stack-tight">
-                  {calendars.map((c) => {
-                    const checked = c.primary || selectedIds.includes(c.id);
-                    return (
-                      <label
+            <Card padding={3}>
+              <VStack gap={3}>
+                <VStack gap={1}>
+                  <GroupLabel>Calendars</GroupLabel>
+                  <Text type="supporting">
+                    Pick which calendars feed into your schedule and the AI plan.
+                  </Text>
+                </VStack>
+                {calendars === null ? (
+                  <SkelStack component={RowSkel} count={3} />
+                ) : calendars.length === 0 ? (
+                  <Text type="supporting">{calError || 'No calendars found.'}</Text>
+                ) : (
+                  <VStack gap={3}>
+                    {calendars.map((c) => (
+                      <Switch
                         key={c.id}
-                        className="ss-row"
-                        style={{
-                          cursor: c.primary ? 'default' : 'pointer',
-                          padding: '8px 10px',
-                          gap: 10,
-                        }}
-                      >
-                        <span
-                          style={{
-                            width: 10,
-                            height: 10,
-                            borderRadius: 3,
-                            background: c.backgroundColor || 'var(--surface-3)',
-                            flexShrink: 0,
-                          }}
-                        />
-                        <div className="row-body">
-                          <div
-                            className="row-title"
-                            style={{
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                            title={c.summary}
-                          >
-                            {c.summary}
-                          </div>
-                          {c.primary ? (
-                            <div className="row-meta">
-                              <span>Always included</span>
-                            </div>
-                          ) : null}
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={c.primary}
-                          onChange={(e) =>
-                            !c.primary && toggleCalendar(c.id, e.target.checked)
-                          }
-                          aria-label={`Include ${c.summary}`}
-                          style={{
-                            width: 16,
-                            height: 16,
-                            accentColor: 'var(--go)',
-                            cursor: c.primary ? 'default' : 'pointer',
-                          }}
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+                        label={c.summary}
+                        description={c.primary ? 'Always included' : undefined}
+                        // The dot is the calendar's own colour in Google Calendar.
+                        labelIcon={
+                          <span
+                            className="ss-swatch"
+                            style={c.backgroundColor ? { background: c.backgroundColor } : undefined}
+                          />
+                        }
+                        value={c.primary || selectedIds.includes(c.id)}
+                        isDisabled={c.primary}
+                        onChange={(checked) => !c.primary && toggleCalendar(c.id, checked)}
+                        labelPosition="start"
+                        labelSpacing="spread"
+                        width="100%"
+                      />
+                    ))}
+                  </VStack>
+                )}
+              </VStack>
+            </Card>
           ) : null}
 
           {/* Account */}
-          <div className="ss-card" style={{ position: 'relative' }}>
-            <div
-              style={{
-                fontSize: 11,
-                color: 'var(--fg-3)',
-                fontFamily: 'var(--font-mono)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginBottom: 10,
-              }}
-            >
-              Account
-            </div>
-            {ready && token ? (
-              <div
-                style={{
-                  fontSize: 13,
-                  color: 'var(--fg)',
-                  marginBottom: 12,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-                title={email || 'Signed in'}
-              >
-                {email || 'Signed in'}
-              </div>
-            ) : null}
-            {signedIn || !ready ? (
-              <Button
-                variant="ghost"
-                style={{ width: '100%' }}
-                onClick={handleSignOut}
-                disabled={!ready}
-              >
-                Sign out
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                style={{ width: '100%' }}
-                onClick={() => router.push('/')}
-              >
-                Sign in with Google
-              </Button>
-            )}
-          </div>
-        </div>
+          <Card padding={3}>
+            <VStack gap={3}>
+              <GroupLabel>Account</GroupLabel>
+              {ready && token ? <Text maxLines={1}>{email || 'Signed in'}</Text> : null}
+              {signedIn || !ready ? (
+                <Button
+                  width="100%"
+                  label="Sign out"
+                  onClick={handleSignOut}
+                  isDisabled={!ready}
+                />
+              ) : (
+                <Button width="100%" label="Sign in with Google" href="/" />
+              )}
+            </VStack>
+          </Card>
+        </VStack>
+        <div style={{ height: 16 }} />
       </div>
 
-      {/* Anchored to the phone screen like the other toasts. (It used to be
-          position: fixed, which on desktop pinned it to the browser window,
-          outside the phone frame.) */}
-      {toast ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="ss-card"
-          style={{
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: 24,
-            padding: '10px 12px',
-            fontSize: 12,
-            color: 'var(--prio)',
-            background: 'var(--surface-1)',
-            border: '1px solid var(--hairline)',
-            boxShadow: 'var(--shadow-md)',
-            textAlign: 'center',
-            fontFamily: 'var(--font-mono)',
-            zIndex: 5,
-          }}
-        >
-          {toast}
-        </div>
-      ) : null}
+      {/* Anchored to the phone screen like the other notes. */}
+      {toast ? <Note kind="error" title={toast} onDismiss={() => setToast(null)} /> : null}
     </PhoneFrame>
   );
 }

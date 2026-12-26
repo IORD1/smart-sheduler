@@ -49,11 +49,11 @@
 - First-time users get sensible defaults seeded automatically
 
 ## Settings (`/settings`)
-- Theme: dark / light
-- Accent color: lime / sky / rose / amber
-- Calendar opt-in checkboxes (multi-calendar)
+- Theme: dark / light (black, white and grey in both)
+- Highlight colour: green / blue / pink / orange — the one colour, used only for AI actions and newly planned tasks
+- Calendar opt-in switches (multi-calendar)
 - Sign-out
-- Theme + accent applied pre-paint via an inline bootstrap (no flash)
+- Theme + highlight applied pre-paint via an inline bootstrap (no flash)
 
 ## PWA
 - Installable on Android / desktop via Chrome's "Install" prompt
@@ -67,4 +67,5 @@
 - Server-side Gemini calls (`gemini-3.6-flash`; change with the `GEMINI_MODEL` env var)
 - `userId` from a localStorage UUID, sent as `x-user-id` header on every API call
 - Module-singleton + `useSyncExternalStore` for shared client state (auth)
-- Vanilla CSS with design tokens (`styles/tokens.css`); no Tailwind
+- React 19; UI built from Astryx components (`@astryxdesign/core`) with the neutral theme, Lucide icons
+- Astryx theme tokens plus a small layout sheet (`styles/app.css`); no Tailwind, no build plugin

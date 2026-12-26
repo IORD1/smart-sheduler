@@ -30,13 +30,14 @@ around if you disagree, and hit **Add to Calendar**.
 
 | Layer            | Choice                                                          |
 | ---------------- | --------------------------------------------------------------- |
-| Framework        | Next.js 15 (App Router), React 18 — JavaScript, no TypeScript   |
+| Framework        | Next.js 15 (App Router), React 19 — JavaScript, no TypeScript   |
 | AI               | Google Gemini (`gemini-3.6-flash`) via REST, server-side        |
 | Calendar         | Google Calendar API v3 via `gapi` + Google Identity Services    |
 | Database         | MongoDB (todos, energy windows, preferences, dismissals)        |
 | Drag & drop      | `@dnd-kit/core` + `@dnd-kit/sortable`                           |
-| Styling          | Vanilla CSS with design tokens (`styles/tokens.css`) — no Tailwind |
-| Loading UI       | `react-loading-skeleton`                                        |
+| Components       | Astryx (`@astryxdesign/core`), neutral theme, Lucide icons      |
+| Styling          | Astryx theme tokens + a small layout sheet (`styles/app.css`) — no Tailwind |
+| Loading UI       | Astryx `Skeleton`                                               |
 | Identity         | Per-device UUID in `localStorage` (no password accounts)        |
 | Packaging        | Installable PWA (manifest + minimal service worker)             |
 
@@ -221,11 +222,13 @@ gap and static cards do the visible work today.
 
 A single hub for personalization and account control:
 
-- **Theme** — dark / light.
-- **Accent color** — lime / sky / rose / amber. Theme and accent are applied
-  *before first paint* via an inline bootstrap script in the document head, so
-  there's no flash of the wrong theme on reload.
-- **Calendar selection (multi-calendar)** — checkboxes for every Google Calendar
+- **Theme** — dark / light. The app is black, white and grey in both.
+- **Highlight colour** — green / blue / pink / orange. This is the one colour
+  in the app, and it only marks special items: AI actions and tasks the AI has
+  just planned. (Stored as `accent`: lime / sky / rose / amber.) Theme and
+  highlight are applied *before first paint* via an inline bootstrap script in
+  the document head, so there's no flash of the wrong theme on reload.
+- **Calendar selection (multi-calendar)** — a switch for every Google Calendar
   on the account. The primary calendar is always included and locked on;
   secondaries are opt-in. Selected calendars feed both the Schedule screen and
   the AI plan.
@@ -353,11 +356,26 @@ validates every window's shape, `/api/todos` POST rejects an empty task.
 
 - **Mobile-first shell** — every screen renders inside `PhoneFrame`, giving the
   whole app a consistent native-app silhouette.
-- **Design tokens** — all color, spacing, and typography come from
-  `styles/tokens.css`. Theme and accent are just token swaps.
-- **No-flash theming** — an inline `<head>` script reads the saved theme/accent
-  from `localStorage` and applies them before the first paint; `useTheme`
-  hydrates synchronously from storage and writes through on every change.
+- **Components** — the UI is built from [Astryx](https://astryx.atmeta.com/)
+  components (`@astryxdesign/core`: Button, Card, Item, TabList,
+  SegmentedControl, Switch, TextInput, TimeInput, Banner, Toast, Skeleton …)
+  with its stock **neutral** theme (`@astryxdesign/theme-neutral`). The app
+  uses Astryx's plain-CSS setup: four stylesheets imported in
+  `app/globals.css`, and `<Theme>` + `<LinkProvider>` in `app/providers.js`.
+  No build plugin. Icons that Astryx doesn't ship come from `lucide-react`.
+- **Black, white and grey** — colour is reserved for special items:
+  the highlight colour (AI actions, newly planned tasks), a red flag for
+  priority tasks, and Astryx's status colours for errors. Categories are
+  labels only.
+- **Design tokens** — colour, spacing, radius and type all come from the
+  Astryx theme's CSS variables (`--color-*`, `--spacing-*`, `--radius-*`).
+  `styles/app.css` holds only what Astryx has no component for (the phone
+  frame, screen layout, the timeline) and never hard-codes a colour.
+- **No-flash theming** — an inline `<head>` script reads the saved theme and
+  highlight from `localStorage` and sets them on `<html>` before the first
+  paint; the shared `AppearanceProvider` (`hooks/useTheme.js`) then keeps the
+  Astryx `<Theme>` and the Settings screen in step and writes every change
+  through to storage and `/api/preferences`.
 - **PWA** — installable on Android and desktop via Chrome's Install prompt, with
   an Apple home-screen icon for iOS, standalone display mode, and portrait
   orientation. A minimal service worker is registered purely for installability

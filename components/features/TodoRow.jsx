@@ -1,64 +1,53 @@
 'use client';
 
+import { Card } from '@astryxdesign/core/Card';
+import { Item } from '@astryxdesign/core/Item';
+import { Icon } from '@astryxdesign/core/Icon';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { CATEGORIES } from '../../lib/categories';
 import { formatDuration } from '../../lib/time';
-import Icon from '../ui/Icon';
+import { PriorityMark } from '../ui/Marks';
 
 export default function TodoRow({ todo, onRemove, onRequestDelete, dragHandleProps }) {
-  const cat = CATEGORIES[todo.category];
+  const meta = [
+    CATEGORIES[todo.category] ? `#${todo.category}` : null,
+    todo.duration ? formatDuration(todo.duration) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <div className="ss-row" style={{ padding: '10px 12px' }}>
-      {dragHandleProps ? (
-        <button
-          type="button"
-          className="ss-iconbtn"
-          {...dragHandleProps}
-          style={{
-            width: 22,
-            height: 28,
-            borderRadius: 6,
-            cursor: 'grab',
-            touchAction: 'none',
-            background: 'transparent',
-            border: 'none',
-          }}
-          aria-label="Drag to reorder"
-        >
-          <Icon name="grip" size={14} color="var(--fg-3)" />
-        </button>
-      ) : null}
-      <span
-        className="row-cat"
-        style={{ background: cat ? cat.color : 'var(--surface-3)' }}
+    <Card padding={1}>
+      <Item
+        density="compact"
+        startContent={
+          dragHandleProps ? (
+            <IconButton
+              label="Drag to reorder"
+              icon={<Icon icon="drag" color="secondary" />}
+              variant="ghost"
+              size="sm"
+              className="ss-handle"
+              {...dragHandleProps}
+            />
+          ) : undefined
+        }
+        label={
+          <span className="ss-row-title">
+            {todo.priority ? <PriorityMark /> : null}
+            <span className="ss-truncate">{todo.task}</span>
+          </span>
+        }
+        description={meta || undefined}
+        endContent={
+          <IconButton
+            label="Remove todo"
+            icon={<Icon icon="close" />}
+            variant="ghost"
+            size="sm"
+            onClick={onRequestDelete || onRemove}
+          />
+        }
       />
-      <div className="row-body">
-        <div className="row-title">
-          {todo.priority ? (
-            <span style={{ color: 'var(--prio)', marginRight: 4 }}>!</span>
-          ) : null}
-          {todo.task}
-        </div>
-        <div className="row-meta">
-          {cat ? (
-            <span style={{ color: cat.color }}>#{todo.category}</span>
-          ) : null}
-          {todo.duration ? (
-            <span>
-              {cat ? '· ' : ''}
-              {formatDuration(todo.duration)}
-            </span>
-          ) : null}
-        </div>
-      </div>
-      <button
-        type="button"
-        className="ss-iconbtn"
-        style={{ width: 28, height: 28, borderRadius: 8 }}
-        onClick={onRequestDelete || onRemove}
-        aria-label="Remove todo"
-      >
-        <Icon name="x" size={12} />
-      </button>
-    </div>
+    </Card>
   );
 }

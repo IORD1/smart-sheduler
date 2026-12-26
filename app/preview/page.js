@@ -2,10 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Plus, Repeat, Sparkles } from 'lucide-react';
+import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Banner } from '@astryxdesign/core/Banner';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
 import PhoneFrame from '../../components/ui/PhoneFrame';
 import AppHeader from '../../components/ui/AppHeader';
-import Button from '../../components/ui/Button';
-import Icon from '../../components/ui/Icon';
+import Greeting from '../../components/ui/Greeting';
+import Note from '../../components/ui/Note';
 import AISummaryCard from '../../components/features/AISummaryCard';
 import ProposalRow from '../../components/features/ProposalRow';
 import DraggableList from '../../components/features/DraggableList';
@@ -28,16 +34,6 @@ function userTimeZone() {
     return undefined;
   }
 }
-
-const centered = {
-  flex: 1,
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: '0 24px',
-  textAlign: 'center',
-};
 
 export default function PreviewPage() {
   const router = useRouter();
@@ -316,181 +312,106 @@ export default function PreviewPage() {
   return (
     <PhoneFrame>
       <AppHeader
-        left={
-          <button
-            type="button"
-            className="ss-iconbtn"
-            onClick={() => router.push('/tasks')}
-            aria-label="Back"
-          >
-            <Icon name="arrowL" size={16} />
-          </button>
-        }
-        center={
-          <div className="ss-greeting">
-            <div className="day" style={{ color: 'var(--go)' }}>
-              AI PROPOSAL
-            </div>
-            <div className="date">Review &amp; confirm</div>
-          </div>
-        }
+        left={<IconButton label="Back" icon={<Icon icon="chevronLeft" />} href="/tasks" />}
+        center={<Greeting day="AI proposal" date="Review & confirm" isHighlighted />}
         right={
-          <button
-            type="button"
-            className="ss-iconbtn"
-            aria-label="Regenerate"
+          <IconButton
+            label="Regenerate"
+            icon={<Icon icon={Sparkles} className="ss-hl-icon" />}
             onClick={handleRegenerate}
-            disabled={loading || submitting || (!proposal && !error)}
-          >
-            <Icon name="sparkles" size={16} color="var(--go)" />
-          </button>
+            isDisabled={loading || submitting || (!proposal && !error)}
+          />
         }
       />
 
       {ready && !token ? (
-        <div style={{ ...centered, gap: 12 }}>
-          <div style={{ color: 'var(--fg-1)', fontSize: 14, fontWeight: 600 }}>
-            Sign in to preview your day
-          </div>
-          <div style={{ color: 'var(--fg-2)', fontSize: 12, lineHeight: 1.5 }}>
-            We need your Google Calendar to fit your todos around existing events.
-          </div>
-          <Button variant="go" onClick={() => router.push('/')}>
-            <Icon name="sparkles" size={14} /> Continue with Google
-          </Button>
+        <div className="ss-centered">
+          <EmptyState
+            title="Sign in to preview your day"
+            description="We need your Google Calendar to fit your todos around existing events."
+            actions={<Button variant="primary" label="Continue with Google" href="/" />}
+          />
         </div>
       ) : loading ? (
         <>
-          <AISummarySkel />
-          <div
-            className="ss-scroll"
-            style={{ flex: 1, minHeight: 0, padding: '0 16px' }}
-          >
+          <div className="ss-bar">
+            <AISummarySkel />
+          </div>
+          <div className="ss-scroll">
             <SkelStack component={ProposalRowSkel} count={4} />
           </div>
         </>
       ) : error ? (
-        <div style={{ ...centered, gap: 12, padding: '0 16px' }}>
-          <div
-            className="ss-card"
-            style={{
-              width: '100%',
-              color: 'var(--prio)',
-              fontSize: 12,
-              lineHeight: 1.5,
-              textAlign: 'center',
-            }}
-          >
-            {error}
-          </div>
-          <Button variant="ghost" onClick={handleRegenerate}>
-            <Icon name="sparkles" size={13} /> Try again
-          </Button>
+        <div className="ss-centered">
+          <Banner
+            status="error"
+            title="Couldn’t make a plan"
+            description={error}
+            endContent={<Button label="Try again" size="sm" onClick={handleRegenerate} />}
+          />
         </div>
       ) : !proposal ? (
-        <div style={{ ...centered, gap: 14 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--fg-1)' }}>
-            No drafts to schedule yet
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}>
-            Add a few tasks first — the AI fits them around today’s calendar.
-          </div>
-          <Button variant="go" onClick={() => router.push('/tasks')}>
-            <Icon name="plus" size={14} stroke={2.2} /> Add tasks
-          </Button>
+        <div className="ss-centered">
+          <EmptyState
+            title="No drafts to schedule yet"
+            description="Add a few tasks first — the AI fits them around today’s calendar."
+            actions={
+              <Button
+                variant="primary"
+                label="Add tasks"
+                icon={<Icon icon={Plus} />}
+                href="/tasks"
+              />
+            }
+          />
         </div>
       ) : proposal.items.length === 0 ? (
-        <div style={{ ...centered, gap: 14 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--fg-1)' }}>
-            AI couldn’t fit any of your tasks today
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--fg-2)', lineHeight: 1.5 }}>
-            Try shorter durations, fewer events, or come back when your
-            calendar opens up.
-          </div>
-          <Button variant="go" onClick={() => router.push('/tasks')}>
-            <Icon name="arrowL" size={14} /> Back to Tasks
-          </Button>
-          <button
-            type="button"
-            onClick={handleRegenerate}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--fg-2)',
-              fontSize: 12,
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              textDecoration: 'underline',
-              padding: 4,
-            }}
-          >
-            Try again
-          </button>
+        <div className="ss-centered">
+          <EmptyState
+            title="AI couldn’t fit any of your tasks today"
+            description="Try shorter durations, fewer events, or come back when your calendar opens up."
+            actions={
+              <>
+                <Button variant="primary" label="Back to Tasks" href="/tasks" />
+                <Button variant="ghost" label="Try again" onClick={handleRegenerate} />
+              </>
+            }
+          />
         </div>
       ) : (
         <>
-          <AISummaryCard
-            newCount={newCount}
-            eventCount={eventCount}
-            summary={summary}
-          />
+          <div className="ss-bar">
+            <AISummaryCard
+              newCount={newCount}
+              eventCount={eventCount}
+              summary={summary}
+            />
+          </div>
 
           {failed.length > 0 ? (
-            <div style={{ padding: '0 16px 12px' }}>
-              <div
-                className="ss-card"
-                style={{
-                  borderColor: 'var(--prio)',
-                  fontSize: 12,
-                  lineHeight: 1.5,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                <div style={{ color: 'var(--fg)', fontWeight: 600 }}>
-                  Added {addedIds.size} of {addedIds.size + failed.length} events
-                </div>
-                <div style={{ color: 'var(--fg-2)' }}>
-                  Failed:{' '}
-                  {failed.map((f, i) => (
-                    <span key={f.row.id} style={{ color: 'var(--prio)' }}>
-                      {i > 0 ? ', ' : ''}
-                      {f.row.title}
-                    </span>
-                  ))}
-                </div>
-                <div>
+            <div className="ss-bar">
+              <Banner
+                status="error"
+                title={`Added ${addedIds.size} of ${addedIds.size + failed.length} events`}
+                description={`Failed: ${failed.map((f) => f.row.title).join(', ')}`}
+                endContent={
                   <Button
-                    variant="ghost"
+                    label="Retry failed"
+                    size="sm"
+                    icon={<Icon icon={Repeat} />}
                     onClick={handleConfirm}
-                    disabled={submitting}
-                  >
-                    <Icon name="repeat" size={13} />{' '}
-                    {submitting ? 'Retrying…' : 'Retry failed'}
-                  </Button>
-                </div>
-              </div>
+                    isLoading={submitting}
+                  />
+                }
+              />
             </div>
           ) : null}
 
           {/* The list and the note about the last drag share this box, so the
               note sits at the bottom of the list, clear of the buttons. */}
-          <div
-            style={{
-              flex: 1,
-              minHeight: 0,
-              position: 'relative',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
-            <div
-              className="ss-scroll"
-              style={{ flex: 1, minHeight: 0, padding: '0 16px' }}
-            >
-              <div className="ss-stack ss-stack-tight">
+          <div className="ss-fill">
+            <div className="ss-scroll">
+              <div className="ss-stack">
                 <DraggableList
                   items={combined}
                   getId={(i) => i.id}
@@ -504,94 +425,38 @@ export default function PreviewPage() {
                 />
               </div>
               {/* room for the note so it never hides the last row */}
-              <div style={{ height: moveNote ? 72 : 16 }} />
+              <div style={{ height: moveNote ? 84 : 16 }} />
             </div>
 
             {moveNote ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="ss-card"
-                style={{
-                  position: 'absolute',
-                  left: 16,
-                  right: 16,
-                  bottom: 8,
-                  padding: '9px 12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  fontSize: 12,
-                  background: 'var(--surface-1)',
-                  border: '1px solid var(--hairline)',
-                  boxShadow: 'var(--shadow-md)',
-                  fontFamily: 'var(--font-mono)',
-                  zIndex: 5,
-                }}
-              >
-                <div style={{ minWidth: 0, lineHeight: 1.45 }}>
-                  <div
-                    style={{
-                      color: 'var(--fg)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {moveNote.title}
-                  </div>
-                  <div style={{ color: 'var(--fg-2)', fontSize: 11 }}>{moveNote.detail}</div>
-                </div>
-                {moveNote.undo ? (
-                  <button
-                    type="button"
-                    onClick={handleUndoMove}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--go)',
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      padding: '2px 6px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    Undo
-                  </button>
-                ) : null}
-              </div>
+              <Note
+                title={moveNote.title}
+                detail={moveNote.detail}
+                actionLabel={moveNote.undo ? 'Undo' : undefined}
+                onAction={handleUndoMove}
+                onDismiss={() => setMoveNote(null)}
+              />
             ) : null}
           </div>
         </>
       )}
 
-      <div
-        style={{
-          padding: '12px 16px 18px',
-          display: 'flex',
-          gap: 10,
-        }}
-      >
+      <div className="ss-bar-actions ss-split">
         <Button
-          variant="ghost"
+          size="lg"
+          label={addedIds.size > 0 ? 'Done' : 'Discard'}
           onClick={handleDiscard}
-          style={{ flex: 1 }}
-          disabled={submitting}
-        >
-          <Icon name="x" size={14} /> {addedIds.size > 0 ? 'Done' : 'Discard'}
-        </Button>
+          isDisabled={submitting}
+        />
         <Button
-          variant="go"
+          variant="primary"
+          size="lg"
+          label="Add to Calendar"
+          icon={<Icon icon="check" />}
           onClick={handleConfirm}
-          style={{ flex: 2 }}
-          disabled={loading || !!error || submitting || newCount === 0}
-        >
-          <Icon name="check" size={16} stroke={2.4} />{' '}
-          {submitting ? 'Adding…' : 'Add to Calendar'}
-        </Button>
+          isLoading={submitting}
+          isDisabled={loading || !!error || newCount === 0}
+        />
       </div>
     </PhoneFrame>
   );

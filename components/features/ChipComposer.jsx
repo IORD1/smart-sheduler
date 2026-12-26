@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { Flag, Plus } from 'lucide-react';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Token } from '@astryxdesign/core/Token';
+import { Text } from '@astryxdesign/core/Text';
 import { parseTodo } from '../../lib/parseTodo';
 import { CATEGORIES } from '../../lib/categories';
 import { formatDuration } from '../../lib/time';
-import Chip from '../ui/Chip';
-import Icon from '../ui/Icon';
 
 export default function ChipComposer({
   value,
@@ -13,10 +16,6 @@ export default function ChipComposer({
   onSubmit,
   placeholder = 'Try: tennis @1h #health !',
 }) {
-  const inputRef = useRef(null);
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
   const parsed = parseTodo(value);
   const empty =
     !parsed.task && !parsed.category && !parsed.priority && parsed.duration == null;
@@ -38,53 +37,42 @@ export default function ChipComposer({
 
   return (
     <div>
+      {/* What the text will be saved as, read back while typing. */}
       {!empty && (
-        <div className="ss-parsed-preview">
-          {parsed.task ? (
-            <span style={{ color: 'var(--fg-1)', fontWeight: 500 }}>{parsed.task}</span>
-          ) : null}
+        <div className="ss-parsed">
+          {parsed.task ? <Text weight="medium">{parsed.task}</Text> : null}
           {parsed.duration != null ? (
-            <Chip kind="duration" icon="clock">
-              {formatDuration(parsed.duration)}
-            </Chip>
+            <Token size="sm" label={formatDuration(parsed.duration)} icon={<Icon icon="clock" />} />
           ) : null}
           {parsed.category ? (
-            <Chip kind={parsed.category}>{CATEGORIES[parsed.category].label}</Chip>
+            <Token size="sm" label={CATEGORIES[parsed.category].label} />
           ) : null}
-          {parsed.priority ? <Chip kind="prio">priority</Chip> : null}
-          {hasMetaOnly ? (
-            <span
-              style={{
-                fontSize: 11,
-                color: 'var(--fg-3)',
-                marginLeft: 4,
-              }}
-            >
-              Add a task name
-            </span>
+          {parsed.priority ? (
+            <Token size="sm" color="red" label="Priority" icon={<Icon icon={Flag} />} />
           ) : null}
+          {hasMetaOnly ? <Text type="supporting">Add a task name</Text> : null}
         </div>
       )}
       <div className="ss-composer">
-        <input
-          ref={inputRef}
-          className="ss-composer-input"
+        <TextInput
+          label="New task"
+          isLabelHidden
+          size="lg"
           placeholder={placeholder}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(next) => onChange(next)}
           onKeyDown={handleKey}
-          aria-label="New task"
           enterKeyHint="done"
+          hasAutoFocus
         />
-        <button
-          type="button"
-          className="ss-composer-send"
+        <IconButton
+          label="Add task"
+          icon={<Icon icon={Plus} />}
+          variant="primary"
+          size="lg"
+          isDisabled={!parsed.task}
           onClick={submit}
-          disabled={!parsed.task}
-          aria-label="Add task"
-        >
-          <Icon name="plus" size={20} stroke={2.4} />
-        </button>
+        />
       </div>
     </div>
   );

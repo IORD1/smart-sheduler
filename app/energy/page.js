@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Text } from '@astryxdesign/core/Text';
 import PhoneFrame from '../../components/ui/PhoneFrame';
 import AppHeader from '../../components/ui/AppHeader';
 import Greeting from '../../components/ui/Greeting';
-import Icon from '../../components/ui/Icon';
-import Button from '../../components/ui/Button';
+import Note from '../../components/ui/Note';
 import EnergyWindowRow from '../../components/features/EnergyWindowRow';
 import { EnergyWindowSkel, SkelStack } from '../../components/ui/Skeletons';
 import { useEnergy } from '../../hooks/useEnergy';
@@ -89,103 +92,60 @@ export default function EnergyPage() {
   return (
     <PhoneFrame>
       <AppHeader
-        left={
-          <Link href="/settings" className="ss-iconbtn" aria-label="Back">
-            <Icon name="arrowL" size={16} />
-          </Link>
-        }
-        center={<Greeting day="ENERGY MAP" date="When you do your best work" />}
+        left={<IconButton label="Back" icon={<Icon icon="chevronLeft" />} href="/settings" />}
+        center={<Greeting day="Energy map" date="When you do your best work" />}
       />
 
-      <div style={{ padding: '0 16px 12px' }}>
-        <div
-          style={{
-            padding: 12,
-            borderRadius: 12,
-            background: 'var(--surface-1)',
-            border: '1px solid var(--hairline)',
-            fontSize: 11,
-            color: 'var(--fg-2)',
-            lineHeight: 1.45,
-          }}
-        >
-          The AI uses these to{' '}
-          <span style={{ color: 'var(--fg)' }}>match tasks to your rhythm</span> — focus
-          work in peaks, admin in dips.
+      <div className="ss-bar">
+        <Text as="p" type="supporting">
+          The AI uses these to match tasks to your rhythm — focus work in peaks, admin in dips.
+        </Text>
+      </div>
+
+      <div className="ss-fill">
+        <div className="ss-scroll">
+          {isLoading && draft.length === 0 ? (
+            <SkelStack component={EnergyWindowSkel} count={4} />
+          ) : loadError ? (
+            <Banner
+              status="error"
+              title="Couldn’t load your energy map"
+              endContent={<Button label="Try again" size="sm" onClick={reload} />}
+            />
+          ) : (
+            <div className="ss-stack">
+              {draft.map((w, i) => (
+                <EnergyWindowRow
+                  key={i}
+                  window={w}
+                  onChange={(updates) => updateAt(i, updates)}
+                />
+              ))}
+            </div>
+          )}
+          <div style={{ height: toast ? 64 : 8 }} />
         </div>
-      </div>
 
-      <div
-        className="ss-scroll"
-        style={{ flex: 1, padding: '0 16px', minHeight: 0 }}
-      >
-        {isLoading && draft.length === 0 ? (
-          <SkelStack component={EnergyWindowSkel} count={5} />
-        ) : loadError ? (
-          <div
-            className="ss-card"
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: 10,
-              textAlign: 'center',
-              fontSize: 12,
-              lineHeight: 1.5,
-              color: 'var(--prio)',
-            }}
-          >
-            Couldn’t load your energy map.
-            <Button variant="ghost" onClick={reload}>
-              <Icon name="repeat" size={13} /> Try again
-            </Button>
-          </div>
-        ) : (
-          <div className="ss-stack ss-stack-tight">
-            {draft.map((w, i) => (
-              <EnergyWindowRow
-                key={i}
-                window={w}
-                onChange={(updates) => updateAt(i, updates)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div style={{ padding: '12px 16px 18px', position: 'relative' }}>
         {toast ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="ss-card"
-            style={{
-              position: 'absolute',
-              left: 16,
-              right: 16,
-              bottom: 72,
-              padding: '10px 12px',
-              fontSize: 12,
-              color: toast.kind === 'err' ? 'var(--prio)' : 'var(--fg)',
-              background: 'var(--surface-1)',
-              border: `1px solid var(--hairline)`,
-              boxShadow: 'var(--shadow-md)',
-              textAlign: 'center',
-              fontFamily: 'var(--font-mono)',
-            }}
-          >
-            {toast.message}
-          </div>
+          <Note
+            kind={toast.kind === 'err' ? 'error' : 'info'}
+            title={toast.message}
+            onDismiss={() => setToast(null)}
+          />
         ) : null}
+      </div>
+
+      <div className="ss-bar-actions">
         <Button
-          variant="go"
-          style={{ width: '100%' }}
+          variant="primary"
+          size="lg"
+          width="100%"
+          label="Save energy map"
+          icon={<Icon icon="check" />}
           onClick={handleSave}
-          disabled={saving || isLoading || !!loadError}
-        >
-          <Icon name="check" size={14} stroke={2.4} />{' '}
-          {saving ? 'Saving…' : 'Save energy map'}
-        </Button>
+          isLoading={saving}
+          isDisabled={isLoading || !!loadError}
+        />
       </div>
     </PhoneFrame>
   );

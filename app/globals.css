@@ -1,4 +1,7 @@
-@import "../styles/tokens.css";
-
-html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); color: var(--fg); }
-body { font-family: var(--font-sans); }
+/* Astryx design system (https://astryx.atmeta.com). The order matters: fonts,
+   then the reset, the components, the neutral theme, and our own layout last. */
+@import '@astryxdesign/theme-neutral/fonts.css';
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+@import '../styles/app.css';

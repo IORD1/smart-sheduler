@@ -1,12 +1,16 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { RefreshCw } from 'lucide-react';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Banner } from '@astryxdesign/core/Banner';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
 import PhoneFrame from '../../components/ui/PhoneFrame';
 import AppHeader from '../../components/ui/AppHeader';
 import Greeting from '../../components/ui/Greeting';
-import Icon from '../../components/ui/Icon';
+import Note from '../../components/ui/Note';
 import SuggestionCard from '../../components/features/SuggestionCard';
 import { SuggestionCardSkel, SkelStack } from '../../components/ui/Skeletons';
 import { apiFetch } from '../../lib/userId';
@@ -190,55 +194,25 @@ export default function SuggestionsPage() {
   return (
     <PhoneFrame>
       <AppHeader
-        left={
-          <Link href="/settings" className="ss-iconbtn" aria-label="Back">
-            <Icon name="arrowL" size={16} />
-          </Link>
-        }
-        center={<Greeting day="SUGGESTIONS" date={dateLabel} />}
+        left={<IconButton label="Back" icon={<Icon icon="chevronLeft" />} href="/settings" />}
+        center={<Greeting day="Suggestions" date={dateLabel} />}
         right={
-          <button
-            type="button"
-            className="ss-iconbtn"
+          <IconButton
+            label="Refresh suggestions"
+            icon={<Icon icon={RefreshCw} />}
             onClick={handleRefresh}
-            disabled={isRefreshing || suggestions === null}
-            aria-label="Refresh suggestions"
-            style={{
-              opacity: isRefreshing || suggestions === null ? 0.5 : 1,
-              cursor: isRefreshing || suggestions === null ? 'default' : 'pointer',
-            }}
-          >
-            <Icon name="repeat" size={16} />
-          </button>
+            isDisabled={isRefreshing || suggestions === null}
+          />
         }
       />
 
-      <div
-        style={{ padding: '0 16px', flex: 1, overflowY: 'auto', position: 'relative' }}
-        className="ss-scroll"
-      >
+      <div className="ss-scroll">
         {suggestions === null ? (
-          <div className="ss-stack ss-stack-loose">
-            <SkelStack component={SuggestionCardSkel} count={3} />
-          </div>
+          <SkelStack component={SuggestionCardSkel} count={3} />
         ) : (
           <div className="ss-stack ss-stack-loose">
             {error && suggestions.length > 0 ? (
-              <div
-                role="alert"
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: 10,
-                  background: 'var(--surface-1)',
-                  border: '1px solid var(--hairline)',
-                  color: 'var(--prio)',
-                  fontSize: 11,
-                  fontFamily: 'var(--font-mono)',
-                  textAlign: 'center',
-                }}
-              >
-                Showing cached suggestions — couldn’t refresh.
-              </div>
+              <Banner status="warning" title="Showing cached suggestions — couldn’t refresh." />
             ) : null}
             {suggestions.map((s) => (
               <SuggestionCard
@@ -250,46 +224,22 @@ export default function SuggestionsPage() {
               />
             ))}
             {suggestions.length === 0 ? (
-              <div
-                style={{
-                  padding: '20px 8px',
-                  color: 'var(--fg-3)',
-                  fontSize: 12,
-                  textAlign: 'center',
-                }}
-              >
-                {error ? `Couldn't load suggestions.` : 'No suggestions right now.'}
-              </div>
+              error ? (
+                <Banner status="error" title="Couldn’t load suggestions" />
+              ) : (
+                <EmptyState
+                  isCompact
+                  title="No suggestions right now"
+                  description="Ideas show up here as your day fills in."
+                />
+              )
             ) : null}
           </div>
         )}
         <div style={{ height: 16 }} />
       </div>
 
-      {toast ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="ss-card"
-          style={{
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: 24,
-            padding: '10px 12px',
-            fontSize: 12,
-            color: 'var(--fg)',
-            background: 'var(--surface-1)',
-            border: '1px solid var(--hairline)',
-            boxShadow: 'var(--shadow-md)',
-            textAlign: 'center',
-            fontFamily: 'var(--font-mono)',
-            zIndex: 5,
-          }}
-        >
-          {toast}
-        </div>
-      ) : null}
+      {toast ? <Note title={toast} onDismiss={() => setToast(null)} /> : null}
     </PhoneFrame>
   );
 }
