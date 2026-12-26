@@ -1,9 +1,9 @@
 ## A Smart Way to Schedule Stuff
 
 </br>
-<img width="1920" height="1440" alt="532shots_so" src="https://github.com/user-attachments/assets/67eef741-26e0-4fcf-b36b-d82325faf836" />
+<img width="1920" height="1080" alt="Smart Scheduler on two phones: the sign-in screen and today's schedule" src="docs/readme/hero.jpg" />
 </br>
-<img width="1920" height="1440" alt="405shots_so" src="https://github.com/user-attachments/assets/d696f578-c5c1-44b4-a9bb-d28ba1030224" />
+<img width="1920" height="1080" alt="Three steps: list your tasks, review the plan the AI made, then see your day" src="docs/readme/plan-flow.jpg" />
 </br>
-<img width="1920" height="1440" alt="517shots_so" src="https://github.com/user-attachments/assets/46bbdc37-c828-47a3-9301-953413ff4c17" />
+<img width="1920" height="1080" alt="Settings, the energy map, and the schedule in the light theme" src="docs/readme/personalise.jpg" />
 

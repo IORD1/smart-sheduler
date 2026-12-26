@@ -13,6 +13,10 @@
 /.next/
 /out/
 
+# Mockup Studio projects and the screenshots they were made from (the
+# finished pictures are in docs/readme)
+/mockups/
+
 # misc
 .DS_Store
 .env
