@@ -56,10 +56,13 @@ export default function RootLayout({ children }) {
       data-astryx-theme="neutral"
       suppressHydrationWarning
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
-      </head>
       <body>
+        {/* First thing in <body>, so it still runs before anything is painted.
+            It used to sit in <head>, but React matches what it renders there
+            by position, and a host that adds so much as a line break to
+            <head> (Netlify does, around a comment) then fails hydration on
+            every page. Nothing we render lives in <head> now. */}
+        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
         <Script src="https://apis.google.com/js/api.js" strategy="afterInteractive" />
         <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
         <Script id="sw-register" strategy="afterInteractive">{swBootstrap}</Script>
