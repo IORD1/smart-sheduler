@@ -26,24 +26,28 @@
   --hl-icon: var(--color-icon-green);
   --hl-fill: var(--color-background-green);
   --hl-line: var(--color-border-green);
+  --hl-solid: var(--color-data-categorical-green);
 }
 [data-accent="sky"] {
   --hl-text: var(--color-text-blue);
   --hl-icon: var(--color-icon-blue);
   --hl-fill: var(--color-background-blue);
   --hl-line: var(--color-border-blue);
+  --hl-solid: var(--color-data-categorical-blue);
 }
 [data-accent="rose"] {
   --hl-text: var(--color-text-pink);
   --hl-icon: var(--color-icon-pink);
   --hl-fill: var(--color-background-pink);
   --hl-line: var(--color-border-pink);
+  --hl-solid: var(--color-data-categorical-pink);
 }
 [data-accent="amber"] {
   --hl-text: var(--color-text-orange);
   --hl-icon: var(--color-icon-orange);
   --hl-fill: var(--color-background-orange);
   --hl-line: var(--color-border-orange);
+  --hl-solid: var(--color-data-categorical-orange);
 }
 
 .ss-hl-text { color: var(--hl-text); }
@@ -504,15 +508,24 @@ body {
   justify-content: center;
   gap: var(--spacing-4);
 }
+/* The app icon, as a tile. It is the page turned inside out: the tile is drawn
+   in the other colour scheme (the way a nested Astryx <Theme mode> is), so its
+   surface, the digits and the sparkle all take that scheme's tones. */
 .ss-logo {
-  width: 72px;
-  height: 72px;
+  width: 80px;
+  height: 80px;
   border-radius: var(--radius-page);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  color-scheme: light;
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
   display: grid;
   place-items: center;
 }
+[data-theme="light"] .ss-logo { color-scheme: dark; }
+
+/* The 31 mark (components/ui/LogoMark.jsx). */
+.ss-mark { display: block; }
+.ss-mark-sparkle { fill: var(--hl-solid); }
 /* ------------------------------------------------------------
    Energy map
    ------------------------------------------------------------ */

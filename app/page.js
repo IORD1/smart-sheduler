@@ -12,6 +12,7 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { HStack } from '@astryxdesign/core/HStack';
 import { VStack } from '@astryxdesign/core/VStack';
 import PhoneFrame from '../components/ui/PhoneFrame';
+import LogoMark from '../components/ui/LogoMark';
 import { useGoogleAuth } from '../hooks/useGoogleAuth';
 
 // Google's "G", drawn in the button's own text colour.
@@ -67,7 +68,7 @@ export default function LoginPage() {
 
         <div className="ss-login-hero">
           <div className="ss-logo">
-            <Icon icon={Sparkles} size="lg" />
+            <LogoMark />
           </div>
           {/* The words "AI plans" are the one spot of colour on this screen. */}
           <Heading level={1} type="display-2" weight="bold">

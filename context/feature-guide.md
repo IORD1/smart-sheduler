@@ -378,7 +378,11 @@ validates every window's shape, `/api/todos` POST rejects an empty task.
   through to storage and `/api/preferences`.
 - **PWA** — installable on Android and desktop via Chrome's Install prompt, with
   an Apple home-screen icon for iOS, standalone display mode, and portrait
-  orientation. A minimal service worker is registered purely for installability
+  orientation. The app icon is a "31" with a sparkle between the digits:
+  `public/icon.svg` is the drawing, and the PNGs beside it (192, 512, a
+  full-bleed "maskable" 512 for Android and a 180 `apple-touch-icon.png` for
+  iOS) are renders of it, to be re-rendered if it changes. The sign-in screen
+  draws the same mark with `components/ui/LogoMark.jsx`. A minimal service worker is registered purely for installability
   (no offline caching yet).
 
 ---

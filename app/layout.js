@@ -12,9 +12,14 @@ export const metadata = {
     title: 'Scheduler',
   },
   icons: {
-    icon: '/icon.svg',
+    // SVG where the browser takes one, PNG where it doesn't.
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+    ],
     shortcut: '/icon.svg',
-    apple: '/icon.svg',
+    // iOS only uses a PNG for the home-screen icon, and rounds the corners itself.
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
   },
 };
 
