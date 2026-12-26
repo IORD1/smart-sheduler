@@ -25,6 +25,9 @@ export const ACCENT_HUES = { lime: 'green', sky: 'blue', rose: 'pink', amber: 'o
 
 const THEME_KEY = 'smart_sheduler_theme';
 const ACCENT_KEY = 'smart_sheduler_accent';
+// 'on' or absent. The mock iPhone status bar is a screenshot aid, so it is
+// kept on this device only and never sent to /api/preferences.
+const STATUS_BAR_KEY = 'smart_sheduler_status_bar';
 
 // Page colour of the neutral theme, for the browser's own chrome.
 const PAGE_COLOR = { dark: '#1b1b1b', light: '#f1f1f1' };
@@ -52,6 +55,18 @@ function applyAccent(accent) {
   document.documentElement.dataset.accent = accent;
 }
 
+function readStatusBar() {
+  if (typeof window === 'undefined') return false;
+  try { return window.localStorage.getItem(STATUS_BAR_KEY) === 'on'; } catch { return false; }
+}
+
+// styles/app.css shows .ss-statusbar only under <html data-statusbar="on">.
+function applyStatusBar(on) {
+  if (typeof document === 'undefined') return;
+  if (on) document.documentElement.dataset.statusbar = 'on';
+  else delete document.documentElement.dataset.statusbar;
+}
+
 // <html data-theme> itself is kept in step by the Astryx <Theme> in
 // app/providers.js; this only updates the colour the browser paints its
 // toolbar / status bar with.
@@ -73,6 +88,7 @@ export function AppearanceProvider({ children }) {
   // React keeps the server's markup.
   const [theme, setThemeState] = useState('dark');
   const [accent, setAccentState] = useState('lime');
+  const [statusBar, setStatusBarState] = useState(false);
   // False until the stored choice has been read (see app/providers.js).
   const [ready, setReady] = useState(false);
   const userTouchedRef = useRef(false);
@@ -80,11 +96,14 @@ export function AppearanceProvider({ children }) {
   useBeforePaint(() => {
     const storedTheme = readStored(THEME_KEY, THEMES, 'dark');
     const storedAccent = readStored(ACCENT_KEY, ACCENTS, 'lime');
+    const storedStatusBar = readStatusBar();
     setThemeState(storedTheme);
     setAccentState(storedAccent);
+    setStatusBarState(storedStatusBar);
     setReady(true);
     // Re-apply in case the inline bootstrap script in app/layout.js didn't run.
     applyAccent(storedAccent);
+    applyStatusBar(storedStatusBar);
     applyPageColor(storedTheme);
   }, []);
 
@@ -144,9 +163,24 @@ export function AppearanceProvider({ children }) {
     }
   }, []);
 
+  const setStatusBar = useCallback((on) => {
+    const next = !!on;
+    setStatusBarState(next);
+    applyStatusBar(next);
+    try {
+      if (next) window.localStorage.setItem(STATUS_BAR_KEY, 'on');
+      else window.localStorage.removeItem(STATUS_BAR_KEY);
+    } catch {
+      // ignore — it still applies until the page is reloaded
+    }
+  }, []);
+
   const value = useMemo(
-    () => ({ theme, accent, hue: ACCENT_HUES[accent], ready, setTheme, setAccent }),
-    [theme, accent, ready, setTheme, setAccent]
+    () => ({
+      theme, accent, hue: ACCENT_HUES[accent], ready, statusBar,
+      setTheme, setAccent, setStatusBar,
+    }),
+    [theme, accent, ready, statusBar, setTheme, setAccent, setStatusBar]
   );
 
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>;

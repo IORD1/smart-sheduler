@@ -36,13 +36,15 @@ export const viewport = {
 const swBootstrap = `if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}`;
 
 // Runs before first paint — applies the saved theme + highlight colour from
-// localStorage so there's no flash. Only the two data attributes are set; the
-// colours themselves come from the Astryx theme and styles/app.css.
+// localStorage so there's no flash, and shows the mock iPhone status bar if it
+// was switched on in Settings. Only data attributes are set; the colours
+// themselves come from the Astryx theme and styles/app.css.
 const themeBootstrap = `(function(){try{
 var t=localStorage.getItem('smart_sheduler_theme');
 var a=localStorage.getItem('smart_sheduler_accent');
 document.documentElement.dataset.theme=t==='light'?'light':'dark';
 document.documentElement.dataset.accent=['lime','sky','rose','amber'].indexOf(a)>-1?a:'lime';
+if(localStorage.getItem('smart_sheduler_status_bar')==='on')document.documentElement.dataset.statusbar='on';
 }catch(e){}})();`;
 
 export default function RootLayout({ children }) {

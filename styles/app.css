@@ -128,6 +128,44 @@ body {
   }
 }
 
+/* Mock iPhone status bar (components/ui/StatusBar.jsx), for mockup
+   screenshots. Off unless <html data-statusbar="on">, which Settings →
+   Screenshots sets. Sized like the status bar of a notched iPhone: 47px tall,
+   with the time and the icons each centred in one of the "ears" and the middle
+   left empty for the device frame's notch or Dynamic Island. */
+.ss-statusbar { display: none; }
+[data-statusbar="on"] .ss-statusbar {
+  flex: none;
+  height: 47px;
+  display: grid;
+  grid-template-columns: 1fr 42% 1fr;
+  align-items: center;
+  justify-items: center;
+  color: var(--color-text-primary);
+  user-select: none;
+}
+.ss-statusbar-time {
+  grid-column: 1;
+  /* nudged in from the rounded corner, as iOS does */
+  padding-inline-start: 8px;
+  /* the system font, so on a Mac or iPhone it is the real status bar face */
+  font: 600 16px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  letter-spacing: -0.01em;
+}
+.ss-statusbar-icons {
+  grid-column: 3;
+  padding-inline-end: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ss-statusbar-icons svg { display: block; }
+/* While the mock status bar is on, also hide the Next.js dev badge (the round
+   "N" in the corner of `next dev`), which would otherwise be in every local
+   screenshot. Its error pop-up lives in the same element, so errors only show
+   in the console until the switch is turned off. Nothing to hide in a build. */
+[data-statusbar="on"] nextjs-portal { display: none !important; }
+
 .ss-screen {
   flex: 1;
   min-height: 0;

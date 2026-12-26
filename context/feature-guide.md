@@ -234,6 +234,14 @@ A single hub for personalization and account control:
   secondaries are opt-in. Selected calendars feed both the Schedule screen and
   the AI plan.
 - **Quick links** to the Energy Map and Smart Suggestions screens.
+- **Screenshots → iPhone status bar** — a switch that adds a mock iPhone
+  status bar (9:41, signal, Wi-Fi, full battery) to the top of every screen,
+  for taking mockup screenshots. It is off by default, kept on the device only
+  (`localStorage`, never sent to `/api/preferences`), and purely decorative.
+  `components/ui/StatusBar.jsx` is always in `PhoneFrame` and is shown by
+  `<html data-statusbar="on">`, which the same pre-paint script sets. While it
+  is on, the Next.js dev badge is hidden too so it stays out of local
+  screenshots.
 - **Account** card shows the signed-in Google email and a Sign-out button.
 - Sign-out revokes the OAuth token and clears local state.
 

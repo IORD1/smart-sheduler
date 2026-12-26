@@ -45,7 +45,7 @@ function GroupLabel({ children }) {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { theme, accent, setTheme, setAccent } = useTheme();
+  const { theme, accent, statusBar, setTheme, setAccent, setStatusBar } = useTheme();
   const { signOut, email, ready, token } = useGoogleAuth();
   const [calendars, setCalendars] = useState(null); // null=loading, []=loaded
   const [selectedIds, setSelectedIds] = useState([]);
@@ -234,6 +234,22 @@ export default function SettingsPage() {
               </VStack>
             </Card>
           ) : null}
+
+          {/* Screenshots */}
+          <Card padding={3}>
+            <VStack gap={3}>
+              <GroupLabel>Screenshots</GroupLabel>
+              <Switch
+                label="iPhone status bar"
+                description="Adds a mock 9:41, signal, Wi-Fi and battery along the top, for mockup screenshots. Only on this device."
+                value={statusBar}
+                onChange={setStatusBar}
+                labelPosition="start"
+                labelSpacing="spread"
+                width="100%"
+              />
+            </VStack>
+          </Card>
 
           {/* Account */}
           <Card padding={3}>

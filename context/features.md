@@ -52,6 +52,7 @@
 - Theme: dark / light (black, white and grey in both)
 - Highlight colour: green / blue / pink / orange — the one colour, used only for AI actions and newly planned tasks
 - Calendar opt-in switches (multi-calendar)
+- Screenshots: a switch that adds a mock iPhone status bar (9:41, signal, Wi-Fi, battery) for mockup screenshots — off by default, saved on the device only
 - Sign-out
 - Theme + highlight applied pre-paint via an inline bootstrap (no flash)
 
