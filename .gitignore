@@ -17,6 +17,10 @@
 # finished pictures are in docs/readme)
 /mockups/
 
+# The launch video's render files: frames, audio and the build they were
+# made from (the finished video is in brag-output)
+/brag-output/work/
+
 # misc
 .DS_Store
 .env

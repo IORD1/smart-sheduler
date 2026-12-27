@@ -1,0 +1,3 @@
+Your to-do list doesn't know you have meetings. Smart Scheduler does: type "write project spec @90m #focus !" and AI fits it into the gaps in your Google Calendar, deep work in your peak and errands in your dip.
+
+Brain dump. AI plans the day. → https://smartsheduler.netlify.app
